@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
@@ -34,7 +35,14 @@ object Ble {
         return b
     }
 
-    fun goveePower(on: Boolean): List<ByteArray> = listOf(govee(0x33, 0x01, if (on) 0x01 else 0x00))
+    /** "Bin noch da"-Nachricht, die auch die Govee-App vor Befehlen schickt. */
+    private fun goveeKeepAlive() = govee(0xAA, 0x01)
+
+    private fun goveePowerCmd(on: Boolean) = govee(0x33, 0x01, if (on) 0x01 else 0x00)
+
+    /** Govee-Strips verschlucken einzelne Befehle gern – deshalb jeweils doppelt senden. */
+    fun goveePower(on: Boolean): List<ByteArray> =
+        listOf(goveeKeepAlive(), goveePowerCmd(on), goveePowerCmd(on))
 
     /** An + Farbe + Helligkeit. Govee nutzt je nach Modell Modus 0x02 oder 0x0D – wir schicken beide. */
     fun goveeState(s: LightState): List<ByteArray> {
@@ -44,10 +52,14 @@ object Ble {
         val g = (c shr 8) and 0xFF
         val b = c and 0xFF
         val bri = (s.brightness.coerceIn(1, 100) * 255 + 50) / 100
-        return goveePower(true) + listOf(
-            govee(0x33, 0x05, 0x02, r, g, b),
-            govee(0x33, 0x05, 0x0D, r, g, b),
-            govee(0x33, 0x04, bri),
+        val color02 = govee(0x33, 0x05, 0x02, r, g, b)
+        val color0d = govee(0x33, 0x05, 0x0D, r, g, b)
+        val brightness = govee(0x33, 0x04, bri)
+        return listOf(
+            goveeKeepAlive(),
+            goveePowerCmd(true), goveePowerCmd(true),
+            color02, color0d, color02,
+            brightness, brightness,
         )
     }
 
@@ -105,6 +117,7 @@ object Ble {
         data class Conn(val status: Int, val state: Int) : Ev()
         data class Services(val status: Int) : Ev()
         data class Write(val status: Int) : Ev()
+        data class Descriptor(val status: Int) : Ev()
     }
 
     /** Schickt [payloads] an das Gerät mit [mac]. Versucht es bei Fehlern ein zweites Mal. */
@@ -162,6 +175,25 @@ object Ble {
             ) {
                 events.trySend(Ev.Write(status))
             }
+
+            override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+                events.trySend(Ev.Descriptor(status))
+            }
+
+            // Antworten des Geräts (nur fürs Diagnose-Protokoll)
+            override fun onCharacteristicChanged(
+                gatt: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                value: ByteArray,
+            ) {
+                log?.invoke("← Antwort ${hexOf(value)}")
+            }
+
+            @Deprecated("Für Android < 13")
+            @Suppress("DEPRECATION")
+            override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+                if (Build.VERSION.SDK_INT < 33) log?.invoke("← Antwort ${hexOf(characteristic.value ?: ByteArray(0))}")
+            }
         }
 
         val device: BluetoothDevice = adapter.getRemoteDevice(mac)
@@ -200,6 +232,14 @@ object Ble {
             }
             val ch = pick(gatt) ?: throw IllegalStateException("Steuer-Kanal am Gerät nicht gefunden")
             log?.invoke("Steuer-Kanal: ${ch.uuid}")
+            enableNotifications(gatt, ch, log) { timeout ->
+                withTimeoutOrNull(timeout) {
+                    while (next() !is Ev.Descriptor) {
+                        // auf Bestätigung warten
+                    }
+                    true
+                }
+            }
             val withResponse = ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
             val type = if (withResponse) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
@@ -218,9 +258,11 @@ object Ble {
                     }
                     st
                 }
-                log?.invoke("Gesendet ${p.joinToString("") { "%02x".format(it) }.take(16)}… → ${ack?.let { if (it == 0) "OK" else "Fehler $it" } ?: "keine Bestätigung"}")
-                delay(80)
+                log?.invoke("Gesendet ${hexOf(p).take(16)}… → ${ack?.let { if (it == 0) "OK" else "Fehler $it" } ?: "keine Bestätigung"}")
+                delay(150)
             }
+            // Nicht sofort trennen: Befehle "ohne Antwort" sind sonst evtl. noch nicht beim Gerät angekommen.
+            delay(if (log != null) 1500 else 700)
         } finally {
             try {
                 gatt.disconnect()
@@ -229,6 +271,35 @@ object Ble {
             gatt.close()
             events.close()
         }
+    }
+
+    private fun hexOf(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+    private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+    /** Schaltet Rückmeldungen vom Gerät ein (die Govee-App macht das auch, bevor sie Befehle schickt). */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private suspend fun enableNotifications(
+        gatt: BluetoothGatt,
+        ch: BluetoothGattCharacteristic,
+        log: ((String) -> Unit)?,
+        awaitDescriptor: suspend (Long) -> Boolean?,
+    ) {
+        val notifyChar = ch.service.characteristics.firstOrNull {
+            it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
+        } ?: return
+        val desc = notifyChar.getDescriptor(CCCD) ?: return
+        if (!gatt.setCharacteristicNotification(notifyChar, true)) return
+        val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        val started = if (Build.VERSION.SDK_INT >= 33) {
+            gatt.writeDescriptor(desc, value) == BluetoothStatusCodes.SUCCESS
+        } else {
+            desc.value = value
+            gatt.writeDescriptor(desc)
+        }
+        if (started) awaitDescriptor(1500)
+        log?.invoke("Rückmeldungen ${if (started) "eingeschaltet" else "nicht möglich"} (${notifyChar.uuid.toString().take(8)}…)")
     }
 
     private fun props(p: Int) = buildList {
