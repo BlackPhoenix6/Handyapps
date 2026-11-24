@@ -1,8 +1,9 @@
 package de.handyapps.lampen
 
 import android.content.Context
+import org.json.JSONObject
 
-/** Gespeicherte Geräte-Adressen und der zuletzt geschaltete Zustand. */
+/** Gespeicherte Geräte-Adressen, letzter Zustand je Lampe und Szenen. */
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("lampen", Context.MODE_PRIVATE)
 
@@ -22,6 +23,31 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("last_on", false)
         set(v) = sp.edit().putBoolean("last_on", v).apply()
 
-    val hasAnyDevice: Boolean
-        get() = yeelightIp != null || goveeMac != null || duocoMac != null
+    fun address(d: Device): String? = when (d) {
+        Device.YEELIGHT -> yeelightIp
+        Device.GOVEE -> goveeMac
+        Device.DUOCO -> duocoMac
+    }
+
+    val configured: List<Device> get() = Device.entries.filter { address(it) != null }
+
+    val hasAnyDevice: Boolean get() = configured.isNotEmpty()
+
+    /** Zuletzt erfolgreich gesendeter Zustand einer Lampe (oder null). */
+    fun state(d: Device): LightState? =
+        sp.getString("state_${d.name}", null)?.let {
+            try {
+                LightState.fromJson(JSONObject(it))
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    fun setState(d: Device, s: LightState) {
+        sp.edit().putString("state_${d.name}", s.toJson().toString()).apply()
+    }
+
+    var scenes: List<Scene>
+        get() = Scene.listFromJson(sp.getString("scenes", null))
+        set(v) = sp.edit().putString("scenes", Scene.listToJson(v)).apply()
 }

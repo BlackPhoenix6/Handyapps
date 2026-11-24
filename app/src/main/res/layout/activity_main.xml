@@ -20,7 +20,7 @@
         <Button
             android:id="@+id/btn_on"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
+            android:layout_height="80dp"
             android:layout_marginTop="20dp"
             android:background="@drawable/btn_on"
             android:text="Alle AN"
@@ -31,7 +31,7 @@
         <Button
             android:id="@+id/btn_off"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
+            android:layout_height="80dp"
             android:layout_marginTop="12dp"
             android:background="@drawable/btn_off"
             android:text="Alle AUS"
@@ -47,6 +47,140 @@
             android:minHeight="48dp"
             android:textIsSelectable="true"
             android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Farbe &amp; Helligkeit"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/target"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/target_all"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:checked="true"
+                android:text="Alle" />
+
+            <RadioButton
+                android:id="@+id/target_yeelight"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.2"
+                android:text="Yeelight" />
+
+            <RadioButton
+                android:id="@+id/target_govee"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.1"
+                android:text="Govee" />
+
+            <RadioButton
+                android:id="@+id/target_duoco"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.1"
+                android:text="Duoco" />
+        </RadioGroup>
+
+        <View
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="10dp" />
+
+        <LinearLayout
+            android:id="@+id/swatches1"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal" />
+
+        <LinearLayout
+            android:id="@+id/swatches2"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Farbton" />
+
+        <SeekBar
+            android:id="@+id/hue"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:max="359" />
+
+        <TextView
+            android:id="@+id/bright_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Helligkeit: 100 %" />
+
+        <SeekBar
+            android:id="@+id/bright"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:max="99"
+            android:progress="99" />
+
+        <Button
+            android:id="@+id/btn_apply"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="8dp"
+            android:text="Farbe anwenden" />
+
+        <TextView
+            android:id="@+id/current"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Szenen"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:alpha="0.7"
+            android:text="Stell die Lampen ein, wie du sie magst, und speichere das als Szene. Antippen = aktivieren, lange drücken = löschen."
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/scenes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical" />
+
+        <Button
+            android:id="@+id/btn_save_scene"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Aktuellen Zustand als Szene speichern" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -117,7 +251,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:alpha="0.7"
-            android:text="Tipps:\n• Yeelight: In der Yeelight-App bei der Lampe „LAN-Steuerung“ einschalten.\n• Govee/Duoco: Die Hersteller-Apps vorher ganz schließen – die Strips erlauben nur eine Verbindung gleichzeitig.\n• Kachel: Kontrollzentrum → Bearbeiten → „Alle Lampen“ hinzufügen.\n• Widget: Startbildschirm lange drücken → Widgets → Lampen.\n• Verknüpfungen: Lange auf das App-Icon drücken."
+            android:text="Tipps:\n• Yeelight: In der Yeelight-App bei der Lampe „LAN-Steuerung“ einschalten.\n• Govee/Duoco: Die Hersteller-Apps vorher ganz schließen – die Strips erlauben nur eine Verbindung gleichzeitig.\n• Kachel: Kontrollzentrum → Bearbeiten → „Alle Lampen“ hinzufügen.\n• Widget: Startbildschirm lange drücken → Widgets → Lampen.\n• Verknüpfungen (auch Szenen): Lange auf das App-Icon drücken."
             android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

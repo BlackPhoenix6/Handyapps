@@ -12,7 +12,9 @@ Android-App, die alle Lampen gleichzeitig an- und ausschaltet:
 - **App**: große Knöpfe „Alle AN“ / „Alle AUS“
 - **Kachel im Kontrollzentrum**: „Alle Lampen“ (schaltet um)
 - **Widget** auf dem Startbildschirm: „An“ / „Aus“
-- **Verknüpfungen**: lange auf das App-Icon drücken
+- **Verknüpfungen**: lange auf das App-Icon drücken (auch gespeicherte Szenen)
+- **Farbe & Helligkeit**: für alle Lampen zusammen oder einzeln (Farben, Weißtöne, Farbton-Regler)
+- **Szenen**: aktuellen Zustand aller Lampen speichern und mit einem Tipp wieder aufrufen
 
 ## Installation
 1. Unter **Releases → „Lampen-App (neueste Version)“** die Datei `Lampen.apk` auf dem Handy herunterladen.

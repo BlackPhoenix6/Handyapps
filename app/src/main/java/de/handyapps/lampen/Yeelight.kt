@@ -20,7 +20,28 @@ import java.net.SocketTimeoutException
 object Yeelight {
     private const val PORT = 55443
 
-    suspend fun setPower(ip: String, on: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun setPower(ip: String, on: Boolean) =
+        session(ip, listOf(cmd("set_power", "\"${if (on) "on" else "off"}\"", "\"smooth\"", "300")))
+
+    /** Schaltet die Lampe in den gewünschten Zustand (Farbe oder Weiß, Helligkeit). */
+    suspend fun apply(ip: String, s: LightState) {
+        if (!s.on) return setPower(ip, false)
+        val mode = if (s.isWhite) 1 else 2
+        val cmds = mutableListOf(cmd("set_power", "\"on\"", "\"smooth\"", "300", "$mode"))
+        cmds += if (s.isWhite) {
+            cmd("set_ct_abx", "${s.ct.coerceIn(1700, 6500)}", "\"smooth\"", "300")
+        } else {
+            // Reines Schwarz kennt die Lampe nicht.
+            cmd("set_rgb", "${(s.rgb and 0xFFFFFF).coerceAtLeast(1)}", "\"smooth\"", "300")
+        }
+        cmds += cmd("set_bright", "${s.brightness.coerceIn(1, 100)}", "\"smooth\"", "300")
+        session(ip, cmds)
+    }
+
+    private fun cmd(method: String, vararg params: String) = method to params.joinToString(",")
+
+    /** Öffnet eine Verbindung und schickt die Befehle nacheinander, jeweils mit Antwort. */
+    private suspend fun session(ip: String, cmds: List<Pair<String, String>>) = withContext(Dispatchers.IO) {
         Socket().use { socket ->
             try {
                 socket.connect(InetSocketAddress(ip, PORT), 3000)
@@ -30,20 +51,23 @@ object Yeelight {
                 )
             }
             socket.soTimeout = 3000
-            val state = if (on) "on" else "off"
-            val cmd = "{\"id\":1,\"method\":\"set_power\",\"params\":[\"$state\",\"smooth\",300]}\r\n"
-            socket.getOutputStream().apply {
-                write(cmd.toByteArray())
-                flush()
-            }
+            val out = socket.getOutputStream()
             val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-            // Die Lampe kann vor der Antwort noch Status-Meldungen schicken.
-            repeat(5) {
-                val line = reader.readLine() ?: throw IllegalStateException("Keine Antwort von der Lampe")
-                if (line.contains("\"id\":1")) {
-                    if (line.contains("\"error\"")) throw IllegalStateException("Lampe meldet Fehler: $line")
-                    return@withContext
+            cmds.forEachIndexed { i, (method, params) ->
+                val id = i + 1
+                out.write("{\"id\":$id,\"method\":\"$method\",\"params\":[$params]}\r\n".toByteArray())
+                out.flush()
+                // Die Lampe kann vor der Antwort noch Status-Meldungen schicken.
+                var answered = false
+                for (n in 0 until 6) {
+                    val line = reader.readLine() ?: throw IllegalStateException("Keine Antwort von der Lampe")
+                    if (line.contains("\"id\":$id")) {
+                        if (line.contains("\"error\"")) throw IllegalStateException("Lampe meldet Fehler bei $method: $line")
+                        answered = true
+                        break
+                    }
                 }
+                if (!answered) throw IllegalStateException("Keine Antwort auf $method")
             }
         }
     }

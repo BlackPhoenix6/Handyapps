@@ -25,15 +25,30 @@ object Ble {
     private val GOVEE_SERVICE = UUID.fromString("00010203-0405-0607-0809-0a0b0c0d1910")
     private val GOVEE_CHAR = UUID.fromString("00010203-0405-0607-0809-0a0b0c0d2b11")
 
-    fun goveePower(on: Boolean): List<ByteArray> {
+    private fun govee(vararg data: Int): ByteArray {
         val b = ByteArray(20)
-        b[0] = 0x33
-        b[1] = 0x01
-        b[2] = if (on) 0x01 else 0x00
+        data.forEachIndexed { i, v -> b[i] = v.toByte() }
         var x = 0
         for (i in 0 until 19) x = x xor b[i].toInt()
         b[19] = x.toByte()
-        return listOf(b)
+        return b
+    }
+
+    fun goveePower(on: Boolean): List<ByteArray> = listOf(govee(0x33, 0x01, if (on) 0x01 else 0x00))
+
+    /** An + Farbe + Helligkeit. Govee nutzt je nach Modell Modus 0x02 oder 0x0D – wir schicken beide. */
+    fun goveeState(s: LightState): List<ByteArray> {
+        if (!s.on) return goveePower(false)
+        val c = s.effectiveRgb
+        val r = (c shr 16) and 0xFF
+        val g = (c shr 8) and 0xFF
+        val b = c and 0xFF
+        val bri = (s.brightness.coerceIn(1, 100) * 255 + 50) / 100
+        return goveePower(true) + listOf(
+            govee(0x33, 0x05, 0x02, r, g, b),
+            govee(0x33, 0x05, 0x0D, r, g, b),
+            govee(0x33, 0x04, bri),
+        )
     }
 
     fun pickGovee(g: BluetoothGatt): BluetoothGattCharacteristic? =
@@ -50,6 +65,23 @@ object Ble {
         listOf(hex("7e0004f00001ff00ef"), hex("7e0404f00001ff00ef"))
     } else {
         listOf(hex("7e0004000000ff00ef"), hex("7e0404000000ff00ef"))
+    }
+
+    /** An + Farbe + Helligkeit (beide Varianten). */
+    fun elkState(s: LightState): List<ByteArray> {
+        if (!s.on) return elkPower(false)
+        val c = s.effectiveRgb
+        val r = ((c shr 16) and 0xFF).toByte()
+        val g = ((c shr 8) and 0xFF).toByte()
+        val b = (c and 0xFF).toByte()
+        val bri = s.brightness.coerceIn(1, 100).toByte()
+        fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+        return elkPower(true) + listOf(
+            bytes(0x7e, 0x00, 0x05, 0x03, 0, 0, 0, 0x00, 0xef).also { it[4] = r; it[5] = g; it[6] = b },
+            bytes(0x7e, 0x07, 0x05, 0x03, 0, 0, 0, 0x10, 0xef).also { it[4] = r; it[5] = g; it[6] = b },
+            bytes(0x7e, 0x00, 0x01, 0, 0x00, 0x00, 0x00, 0x00, 0xef).also { it[3] = bri },
+            bytes(0x7e, 0x04, 0x01, 0, 0x01, 0xff, 0x00, 0x00, 0xef).also { it[3] = bri },
+        )
     }
 
     fun pickElk(g: BluetoothGatt): BluetoothGattCharacteristic? =
@@ -80,7 +112,7 @@ object Ble {
         var last: Exception? = null
         repeat(2) {
             try {
-                withTimeout(9000) { sendOnce(context, mac, pick, payloads) }
+                withTimeout(15000) { sendOnce(context, mac, pick, payloads) }
                 return
             } catch (e: TimeoutCancellationException) {
                 last = IllegalStateException("Zeitüberschreitung – ist der Strip in Reichweite und die Hersteller-App geschlossen?")
