@@ -246,6 +246,19 @@
             android:layout_marginTop="8dp"
             android:text="Speichern" />
 
+        <Button
+            android:id="@+id/btn_diag_govee"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Govee testen (Diagnose)" />
+
+        <Button
+            android:id="@+id/btn_diag_duoco"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Duoco testen (Diagnose)" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

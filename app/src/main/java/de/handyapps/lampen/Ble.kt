@@ -53,6 +53,11 @@ object Ble {
 
     fun pickGovee(g: BluetoothGatt): BluetoothGattCharacteristic? =
         g.getService(GOVEE_SERVICE)?.getCharacteristic(GOVEE_CHAR)
+            // Fallback: andere Govee-Firmware mit leicht abweichender Dienst-Nummer
+            ?: g.services.flatMap { it.characteristics }.firstOrNull { it.uuid == GOVEE_CHAR }
+            ?: g.services.filter { it.uuid.toString().startsWith("00010203-0405-0607-0809-0a0b0c0d") }
+                .flatMap { it.characteristics }
+                .firstOrNull { it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0 }
 
     // ---- Duoco / BLEDOB / ELK-BLEDOM-Controller ----
     private val ELK_CHARS = listOf(
@@ -108,17 +113,20 @@ object Ble {
         mac: String,
         pick: (BluetoothGatt) -> BluetoothGattCharacteristic?,
         payloads: List<ByteArray>,
+        log: ((String) -> Unit)? = null,
     ) {
         var last: Exception? = null
-        repeat(2) {
+        repeat(2) { attempt ->
+            log?.invoke("— Versuch ${attempt + 1} —")
             try {
-                withTimeout(15000) { sendOnce(context, mac, pick, payloads) }
+                withTimeout(15000) { sendOnce(context, mac, pick, payloads, log) }
                 return
             } catch (e: TimeoutCancellationException) {
                 last = IllegalStateException("Zeitüberschreitung – ist der Strip in Reichweite und die Hersteller-App geschlossen?")
             } catch (e: IllegalStateException) {
                 last = e
             }
+            log?.invoke("Fehler: ${last?.message}")
             delay(600)
         }
         throw last ?: IllegalStateException("Unbekannter Fehler")
@@ -130,6 +138,7 @@ object Ble {
         mac: String,
         pick: (BluetoothGatt) -> BluetoothGattCharacteristic?,
         payloads: List<ByteArray>,
+        log: ((String) -> Unit)?,
     ) {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
             ?: throw IllegalStateException("Kein Bluetooth vorhanden")
@@ -172,6 +181,7 @@ object Ble {
                 val e = next()
                 if (e is Ev.Conn && e.state == BluetoothProfile.STATE_CONNECTED) break
             }
+            log?.invoke("Verbunden")
             delay(300)
             if (!gatt.discoverServices()) throw IllegalStateException("Dienste konnten nicht gelesen werden")
             while (true) {
@@ -181,7 +191,15 @@ object Ble {
                     break
                 }
             }
+            log?.let { l ->
+                l("Dienste:")
+                gatt.services.forEach { svc ->
+                    l("• ${svc.uuid}")
+                    svc.characteristics.forEach { c -> l("   – ${c.uuid} [${props(c.properties)}]") }
+                }
+            }
             val ch = pick(gatt) ?: throw IllegalStateException("Steuer-Kanal am Gerät nicht gefunden")
+            log?.invoke("Steuer-Kanal: ${ch.uuid}")
             val withResponse = ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
             val type = if (withResponse) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
@@ -189,11 +207,18 @@ object Ble {
             for (p in payloads) {
                 if (!write(gatt, ch, p, type)) throw IllegalStateException("Senden fehlgeschlagen")
                 // Auf Bestätigung warten (bei "ohne Antwort" nur kurz).
-                withTimeoutOrNull(if (withResponse) 2000 else 500) {
+                val ack: Int? = withTimeoutOrNull(if (withResponse) 2000L else 500L) {
+                    var st = -1
                     while (true) {
-                        if (next() is Ev.Write) break
+                        val e = next()
+                        if (e is Ev.Write) {
+                            st = e.status
+                            break
+                        }
                     }
+                    st
                 }
+                log?.invoke("Gesendet ${p.joinToString("") { "%02x".format(it) }.take(16)}… → ${ack?.let { if (it == 0) "OK" else "Fehler $it" } ?: "keine Bestätigung"}")
                 delay(80)
             }
         } finally {
@@ -204,6 +229,31 @@ object Ble {
             gatt.close()
             events.close()
         }
+    }
+
+    private fun props(p: Int) = buildList {
+        if (p and BluetoothGattCharacteristic.PROPERTY_READ != 0) add("lesen")
+        if (p and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) add("schreiben")
+        if (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) add("schreiben-o.-Antw.")
+        if (p and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) add("melden")
+    }.joinToString(", ")
+
+    /** Testet die Verbindung Schritt für Schritt und gibt ein Protokoll zurück (zum Fehlersuchen). */
+    suspend fun diagnose(
+        context: Context,
+        mac: String,
+        pick: (BluetoothGatt) -> BluetoothGattCharacteristic?,
+        payloads: List<ByteArray>,
+    ): String {
+        val lines = mutableListOf("Gerät: $mac")
+        val log: (String) -> Unit = { synchronized(lines) { lines.add(it) } }
+        try {
+            send(context, mac, pick, payloads, log)
+            log("✅ Fertig – hat der Strip reagiert?")
+        } catch (e: Exception) {
+            log("❌ ${e.message}")
+        }
+        return synchronized(lines) { lines.joinToString("\n") }
     }
 
     @SuppressLint("MissingPermission")

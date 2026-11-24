@@ -89,6 +89,12 @@ class MainActivity : Activity() {
         btnOn.setOnClickListener { switchAll(true) }
         btnOff.setOnClickListener { switchAll(false) }
         btnSearch.setOnClickListener { search() }
+        findViewById<Button>(R.id.btn_diag_govee).setOnClickListener {
+            diagnose(Device.GOVEE) { mac -> Ble.diagnose(this, mac, Ble::pickGovee, Ble.goveePower(true)) }
+        }
+        findViewById<Button>(R.id.btn_diag_duoco).setOnClickListener {
+            diagnose(Device.DUOCO) { mac -> Ble.diagnose(this, mac, Ble::pickElk, Ble.elkPower(true)) }
+        }
         findViewById<Button>(R.id.btn_save).setOnClickListener {
             save()
             status.text = "Gespeichert."
@@ -142,6 +148,27 @@ class MainActivity : Activity() {
         status.text = if (on) "Schalte alle Lampen an …" else "Schalte alle Lampen aus …"
         scope.launch {
             showResults(Lights.setAll(this@MainActivity, on))
+            setBusy(false)
+        }
+    }
+
+    /** Testet eine Bluetooth-Lampe Schritt für Schritt und zeigt das Protokoll an. */
+    private fun diagnose(d: Device, run: suspend (String) -> String) {
+        save()
+        val mac = prefs.address(d)
+        if (mac == null) {
+            status.text = "Für ${d.label} ist keine Bluetooth-Adresse eingetragen. Tippe auf „Geräte suchen“ oder trag sie von Hand ein."
+            return
+        }
+        if (!Lights.hasBlePermission(this)) {
+            requestBlePermissions()
+            status.text = "Bitte zuerst die Bluetooth-Berechtigung erlauben."
+            return
+        }
+        setBusy(true)
+        status.text = "Teste ${d.label} … (bis zu 30 Sekunden)\nHersteller-App bitte vorher ganz schließen."
+        scope.launch {
+            status.text = "Diagnose ${d.label} (Version ${packageManager.getPackageInfo(packageName, 0).versionName})\n" + run(mac)
             setBusy(false)
         }
     }
