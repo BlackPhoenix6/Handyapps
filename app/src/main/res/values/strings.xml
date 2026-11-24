@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lampen</string>
+    <string name="tile_label">Alle Lampen</string>
+    <string name="widget_label">Lampen An/Aus</string>
+    <string name="shortcut_on">Alle an</string>
+    <string name="shortcut_off">Alle aus</string>
+</resources>

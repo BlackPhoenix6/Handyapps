@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="all_on"
+        android:shortcutShortLabel="@string/shortcut_on">
+        <intent
+            android:action="de.handyapps.lampen.ON"
+            android:targetClass="de.handyapps.lampen.ShortcutActivity"
+            android:targetPackage="de.handyapps.lampen" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="all_off"
+        android:shortcutShortLabel="@string/shortcut_off">
+        <intent
+            android:action="de.handyapps.lampen.OFF"
+            android:targetClass="de.handyapps.lampen.ShortcutActivity"
+            android:targetPackage="de.handyapps.lampen" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Lampen"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_on"
+            android:layout_width="match_parent"
+            android:layout_height="96dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/btn_on"
+            android:text="Alle AN"
+            android:textColor="#1E2430"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_off"
+            android:layout_width="match_parent"
+            android:layout_height="96dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/btn_off"
+            android:text="Alle AUS"
+            android:textColor="#FFFFFF"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:minHeight="48dp"
+            android:textIsSelectable="true"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Geräte"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btn_search"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Geräte suchen" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Yeelight – IP-Adresse" />
+
+        <EditText
+            android:id="@+id/yeelight_ip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="z. B. 192.168.178.20"
+            android:inputType="text"
+            android:importantForAutofill="no" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Govee-Strip – Bluetooth-Adresse" />
+
+        <EditText
+            android:id="@+id/govee_mac"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="AA:BB:CC:DD:EE:FF"
+            android:inputType="textCapCharacters"
+            android:importantForAutofill="no" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Duoco-Strip – Bluetooth-Adresse" />
+
+        <EditText
+            android:id="@+id/duoco_mac"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="AA:BB:CC:DD:EE:FF"
+            android:inputType="textCapCharacters"
+            android:importantForAutofill="no" />
+
+        <Button
+            android:id="@+id/btn_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Speichern" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:alpha="0.7"
+            android:text="Tipps:\n• Yeelight: In der Yeelight-App bei der Lampe „LAN-Steuerung“ einschalten.\n• Govee/Duoco: Die Hersteller-Apps vorher ganz schließen – die Strips erlauben nur eine Verbindung gleichzeitig.\n• Kachel: Kontrollzentrum → Bearbeiten → „Alle Lampen“ hinzufügen.\n• Widget: Startbildschirm lange drücken → Widgets → Lampen.\n• Verknüpfungen: Lange auf das App-Icon drücken."
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>

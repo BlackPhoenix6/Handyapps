@@ -1,0 +1,187 @@
+package de.handyapps.lampen
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.content.Context
+import android.os.Build
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
+
+/** Verbindet sich kurz per Bluetooth LE mit einem LED-Strip, schickt Befehle und trennt wieder. */
+object Ble {
+
+    // ---- Govee (z. B. H6125) ----
+    private val GOVEE_SERVICE = UUID.fromString("00010203-0405-0607-0809-0a0b0c0d1910")
+    private val GOVEE_CHAR = UUID.fromString("00010203-0405-0607-0809-0a0b0c0d2b11")
+
+    fun goveePower(on: Boolean): List<ByteArray> {
+        val b = ByteArray(20)
+        b[0] = 0x33
+        b[1] = 0x01
+        b[2] = if (on) 0x01 else 0x00
+        var x = 0
+        for (i in 0 until 19) x = x xor b[i].toInt()
+        b[19] = x.toByte()
+        return listOf(b)
+    }
+
+    fun pickGovee(g: BluetoothGatt): BluetoothGattCharacteristic? =
+        g.getService(GOVEE_SERVICE)?.getCharacteristic(GOVEE_CHAR)
+
+    // ---- Duoco / BLEDOB / ELK-BLEDOM-Controller ----
+    private val ELK_CHARS = listOf(
+        UUID.fromString("0000fff3-0000-1000-8000-00805f9b34fb"),
+        UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb"),
+    )
+
+    /** Es gibt zwei leicht unterschiedliche Varianten dieser Controller – wir schicken beide. */
+    fun elkPower(on: Boolean): List<ByteArray> = if (on) {
+        listOf(hex("7e0004f00001ff00ef"), hex("7e0404f00001ff00ef"))
+    } else {
+        listOf(hex("7e0004000000ff00ef"), hex("7e0404000000ff00ef"))
+    }
+
+    fun pickElk(g: BluetoothGatt): BluetoothGattCharacteristic? =
+        ELK_CHARS.firstNotNullOfOrNull { uuid ->
+            g.services.firstNotNullOfOrNull { it.getCharacteristic(uuid) }
+        }
+
+    private fun hex(s: String): ByteArray {
+        val clean = s.replace(" ", "")
+        return ByteArray(clean.length / 2) { clean.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    // ---- Verbindung ----
+
+    private sealed class Ev {
+        data class Conn(val status: Int, val state: Int) : Ev()
+        data class Services(val status: Int) : Ev()
+        data class Write(val status: Int) : Ev()
+    }
+
+    /** Schickt [payloads] an das Gerät mit [mac]. Versucht es bei Fehlern ein zweites Mal. */
+    suspend fun send(
+        context: Context,
+        mac: String,
+        pick: (BluetoothGatt) -> BluetoothGattCharacteristic?,
+        payloads: List<ByteArray>,
+    ) {
+        var last: Exception? = null
+        repeat(2) {
+            try {
+                withTimeout(9000) { sendOnce(context, mac, pick, payloads) }
+                return
+            } catch (e: TimeoutCancellationException) {
+                last = IllegalStateException("Zeitüberschreitung – ist der Strip in Reichweite und die Hersteller-App geschlossen?")
+            } catch (e: IllegalStateException) {
+                last = e
+            }
+            delay(600)
+        }
+        throw last ?: IllegalStateException("Unbekannter Fehler")
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun sendOnce(
+        context: Context,
+        mac: String,
+        pick: (BluetoothGatt) -> BluetoothGattCharacteristic?,
+        payloads: List<ByteArray>,
+    ) {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+            ?: throw IllegalStateException("Kein Bluetooth vorhanden")
+        if (!adapter.isEnabled) throw IllegalStateException("Bluetooth ist ausgeschaltet")
+        if (!BluetoothAdapter.checkBluetoothAddress(mac)) throw IllegalStateException("Ungültige Adresse: $mac")
+
+        val events = Channel<Ev>(Channel.UNLIMITED)
+        val callback = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                events.trySend(Ev.Conn(status, newState))
+            }
+
+            override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                events.trySend(Ev.Services(status))
+            }
+
+            override fun onCharacteristicWrite(
+                gatt: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                status: Int,
+            ) {
+                events.trySend(Ev.Write(status))
+            }
+        }
+
+        val device: BluetoothDevice = adapter.getRemoteDevice(mac)
+        val gatt = device.connectGatt(context.applicationContext, false, callback, BluetoothDevice.TRANSPORT_LE)
+            ?: throw IllegalStateException("Verbindung konnte nicht gestartet werden")
+
+        suspend fun next(): Ev {
+            val e = events.receive()
+            if (e is Ev.Conn && e.state == BluetoothProfile.STATE_DISCONNECTED) {
+                throw IllegalStateException("Verbindung abgebrochen (Code ${e.status})")
+            }
+            return e
+        }
+
+        try {
+            while (true) {
+                val e = next()
+                if (e is Ev.Conn && e.state == BluetoothProfile.STATE_CONNECTED) break
+            }
+            delay(300)
+            if (!gatt.discoverServices()) throw IllegalStateException("Dienste konnten nicht gelesen werden")
+            while (true) {
+                val e = next()
+                if (e is Ev.Services) {
+                    if (e.status != BluetoothGatt.GATT_SUCCESS) throw IllegalStateException("Dienste-Fehler ${e.status}")
+                    break
+                }
+            }
+            val ch = pick(gatt) ?: throw IllegalStateException("Steuer-Kanal am Gerät nicht gefunden")
+            val withResponse = ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+            val type = if (withResponse) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+
+            for (p in payloads) {
+                if (!write(gatt, ch, p, type)) throw IllegalStateException("Senden fehlgeschlagen")
+                // Auf Bestätigung warten (bei "ohne Antwort" nur kurz).
+                withTimeoutOrNull(if (withResponse) 2000 else 500) {
+                    while (true) {
+                        if (next() is Ev.Write) break
+                    }
+                }
+                delay(80)
+            }
+        } finally {
+            try {
+                gatt.disconnect()
+            } catch (_: Exception) {
+            }
+            gatt.close()
+            events.close()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun write(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray, type: Int): Boolean =
+        if (Build.VERSION.SDK_INT >= 33) {
+            gatt.writeCharacteristic(ch, value, type) == BluetoothStatusCodes.SUCCESS
+        } else {
+            ch.writeType = type
+            ch.value = value
+            gatt.writeCharacteristic(ch)
+        }
+}
