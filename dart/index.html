@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Darts-Scoring</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🎯 Darts</h1>
+  <div class="hbtns">
+    <button id="btnSound" class="ghost" title="Ansage an/aus">🔊</button>
+    <button id="btnRecal" class="ghost hidden" title="Kamera neu kalibrieren">Kalibrieren</button>
+    <button id="btnNew" class="ghost hidden">Neu</button>
+  </div>
+</header>
+
+<div id="camwrap" class="cam hidden">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="status" class="status"></div>
+</div>
+
+<main>
+  <section id="setup" class="card">
+    <h2>Neues Spiel</h2>
+    <div id="names"></div>
+    <div class="row">
+      <button id="addPlayer" class="ghost">+ Spieler</button>
+      <button id="delPlayer" class="ghost">− Spieler</button>
+    </div>
+    <label>Startpunkte
+      <select id="startScore"><option>301</option><option selected>501</option><option>701</option></select>
+    </label>
+    <label class="chk"><input type="checkbox" id="doubleOut" checked> Double-Out</label>
+    <details>
+      <summary>Erkennung</summary>
+      <label>Empfindlichkeit
+        <input type="range" id="sens" min="15" max="70" value="35">
+      </label>
+      <p class="hint">Niedrig = erkennt auch kleine Veränderungen, aber öfter Fehlalarme. Höher, wenn Schatten oder Flackern stören.</p>
+    </details>
+    <button id="goCam" class="primary">📷 Mit Kamera starten</button>
+    <button id="goManual" class="ghost">Ohne Kamera (manuell eintippen)</button>
+    <p id="camError" class="err hidden"></p>
+  </section>
+
+  <section id="cal" class="card hidden">
+    <h2>Kamera einmessen</h2>
+    <p id="calText"></p>
+    <p class="hint">Tipp auf die Drahtkreuzung außen am Doppelring. Punkte lassen sich mit dem Finger verschieben. Die Kamera danach nicht mehr bewegen.</p>
+    <div class="row">
+      <button id="calReset" class="ghost">Zurücksetzen</button>
+      <button id="calDone" class="primary" disabled>Fertig</button>
+    </div>
+  </section>
+
+  <section id="game" class="hidden">
+    <div id="board" class="players"></div>
+    <div class="card turn">
+      <div id="turnInfo" class="turninfo"></div>
+      <div id="chips" class="chips"></div>
+      <div id="turnMsg" class="turnmsg hidden"></div>
+      <div class="row">
+        <button id="btnUndo" class="ghost">↶ Zurück</button>
+        <button id="btnAdd" class="ghost">+ Wurf</button>
+        <button id="btnNext" class="primary">Weiter ▶</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="pad" class="modal hidden">
+  <div class="sheet">
+    <h3 id="padTitle">Wurf eintragen</h3>
+    <div class="seg" id="padMult">
+      <button data-m="1" class="on">Einfach</button>
+      <button data-m="2">Doppel</button>
+      <button data-m="3">Dreifach</button>
+    </div>
+    <div id="padNums" class="nums"></div>
+    <div class="row">
+      <button data-q="25">25</button>
+      <button data-q="50">Bull (50)</button>
+      <button data-q="0">Fehl</button>
+    </div>
+    <div class="row">
+      <button id="padDel" class="ghost">Wurf entfernen</button>
+      <button id="padClose" class="ghost">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -29,3 +29,7 @@ Android-App, die alle Lampen gleichzeitig an- und ausschaltet:
 ## Bauen
 Die APK wird bei jedem Push von GitHub Actions gebaut (`.github/workflows/build-apk.yml`).
 Lokal: `./gradlew assembleDebug` (benötigt Android-SDK).
+
+## Darts-Scoring (Handy-Browser)
+Unter `dart/` liegt eine kostenlose Web-App, die Dartwürfe per Handykamera erkennt und zählt.
+Siehe `dart/README.md`. Sie wird per GitHub Pages veröffentlicht (Workflow `pages.yml`).
