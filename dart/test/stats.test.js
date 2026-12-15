@@ -1,0 +1,81 @@
+const assert = require('assert');
+const S = require('../stats.js');
+
+// Fake-Speicher
+const mem = () => { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = v; }, m }; };
+const st = S.createStore(mem());
+
+// Spieler
+const a = st.addPlayer('  Anna '), b = st.addPlayer('Ben');
+assert.strictEqual(a.name, 'Anna');
+assert.strictEqual(st.addPlayer('anna').id, a.id, 'Doppelter Name ergibt denselben Spieler');
+assert.strictEqual(st.addPlayer('   '), null);
+assert.strictEqual(st.players().length, 2);
+
+// Spiel 1: 101, Double-Out. Anna: 60,60 -> Rest 41; Ben: 3x S1 (3 Pkt); Anna: S1 -> 40, D20 -> 0 (Sieg)
+const T = (p, s, d, bst) => ({ p, s, d, b: bst ? 1 : 0 });
+const g1 = { id: 'g1', ts: 1000, start: 101, dbl: true, pl: [a.id, b.id], done: true, w: a.id, turns: [
+  T(a.id, 101, [[3, 20, 0, -103], [0, 0, null, null], [1, 20, 5, -130]]),   // 60 + Fehl + 20 = 80 -> Rest 21
+  T(b.id, 101, [[1, 1, 3, -120], [1, 1, 4, -110], [1, 1, 5, -100]]),
+  T(a.id, 21, [[1, 1, 2, -120], [2, 10, 60, 150]]),   // 21-1=20 -> D10 = 0 -> Sieg
+] };
+st.upsertGame(g1);
+st.upsertGame(g1); // idempotent
+assert.strictEqual(st.games().length, 1);
+
+// Spiel 2: Anna überwirft (180 darstellen), nicht beendet
+const g2 = { id: 'g2', ts: 2000, start: 501, dbl: true, pl: [a.id], done: false, w: null, turns: [
+  T(a.id, 501, [[3, 20, 1, -105], [3, 20, -1, -104], [3, 20, 0, -103]]),   // 180
+  T(a.id, 321, [[3, 20, 1, -100], [3, 20, 2, -101], [3, 20, 0, -103]]),   // 180 -> 141
+  T(a.id, 141, [[3, 20, 0, 0], [3, 20, 0, 0], [3, 20, 0, 0]], true),      // überworfen: nicht gezählt
+] };
+st.upsertGame(g2);
+
+const sa = S.computeStats(st.games(), a.id);
+assert.strictEqual(sa.games, 1);                 // nur beendete Spiele zählen
+assert.strictEqual(sa.wins, 1);
+assert.strictEqual(sa.c180, 2);
+assert.strictEqual(sa.highTurn, 180);
+assert.strictEqual(sa.highFinish, 21);
+assert.strictEqual(sa.bestLeg, 5);               // Spiel 1: 3 + 2 Darts
+// Punkte: g1 = 80 + 21 = 101; g2 = 180 + 180 + 0 -> 461 gesamt
+assert.strictEqual(sa.points, 461);
+assert.strictEqual(sa.darts, 3 + 2 + 9);
+assert(Math.abs(sa.avg3 - 461 / 14 * 3) < 1e-9);
+// Doppelversuche: Spiel 1 Runde 3: Rest 21 -> kein Doppelversuch; nach S1 Rest 20 -> Versuch D10 Treffer
+assert.strictEqual(sa.dblAttempts >= 1, true);
+assert.strictEqual(sa.dblHits, 1);
+assert.strictEqual(sa.dist.triple, 10);          // 1 in Spiel 1, 9 in Spiel 2 (auch der überworfene Wurf zählt als Wurf)
+assert.strictEqual(sa.dist.miss, 1);
+assert.strictEqual(sa.favs[0].n, 20);
+assert.strictEqual(sa.t20, 10);
+
+const sb = S.computeStats(st.games(), b.id);
+assert.strictEqual(sb.games, 1); assert.strictEqual(sb.wins, 0); assert.strictEqual(sb.avg3, 3);
+
+// Heatmap: Punkte nur mit Koordinaten, Filter letzte Spiele
+const all = S.heatPoints(sa, 0), last1 = S.heatPoints(sa, 1);
+
+assert(last1.length === 9 && all.length > last1.length);
+const bi = S.bias([{ x: 10, y: 0 }, { x: -10, y: 0 }, { x: 10, y: 20 }, { x: -10, y: 20 }]);
+assert(Math.abs(bi.x) < 1e-9 && Math.abs(bi.y - 10) < 1e-9 && Math.abs(bi.spread - Math.hypot(10, 10)) < 1e-9);
+const grid = S.heatGrid([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 100 }], 50, 200, 10);
+const mid = grid[25 * 50 + 25], far = grid[(25 + 12) * 50 + 25 + 12];
+assert(mid > 0.9 && far > 0 && far < mid);
+
+// Sicherung
+const st2 = S.createStore(mem());
+assert(st2.importAll(JSON.parse(JSON.stringify(st.exportAll()))));
+assert.strictEqual(st2.players().length, 2); assert.strictEqual(st2.games().length, 2);
+assert(st2.importAll(st.exportAll())); assert.strictEqual(st2.games().length, 2, 'Import ist idempotent');
+assert.strictEqual(st2.importAll({ v: 9 }), false);
+
+// Löschen
+st.removePlayer(b.id, true);
+assert.strictEqual(st.players().length, 1);
+assert.strictEqual(st.games().length, 2);                    // g1 behält Annas Runden
+assert.strictEqual(st.games().find(g => g.id === 'g1').turns.length, 2);
+st.removePlayer(a.id, true);
+assert.strictEqual(st.games().length, 0);
+
+console.log('Statistik-Tests bestanden');

@@ -1,0 +1,66 @@
+const assert = require('assert');
+const C = require('../core.js');
+
+const W = 640, H = 360;
+function boardColor(x, y) {
+  const r = Math.hypot(x, y);
+  if (r > 200) return [120, 118, 125];           // Wand/Umgebung
+  if (r > 170) return [28, 28, 30];              // schwarzer Rand
+  if (r <= C.R.bullInner) return [200, 30, 40];
+  if (r <= C.R.bullOuter) return [20, 140, 60];
+  let ang = Math.atan2(x, -y) * 180 / Math.PI; if (ang < 0) ang += 360;
+  const k = Math.floor(((ang + 9) % 360) / 18);
+  const red = k % 2 === 0;                       // 20 = schwarz -> roter Doppel/Triple
+  if ((r >= C.R.tripleIn && r <= C.R.tripleOut) || r >= C.R.doubleIn) return red ? [200, 30, 40] : [20, 140, 60];
+  return red ? [35, 35, 35] : [225, 212, 180];
+}
+
+// Lochkamera: Scheibe in der Ebene z=0, um tilt° geneigt, Abstand D mm, Brennweite f (Pixel)
+function camera(tiltDeg, D, f, shiftX) {
+  const t = tiltDeg * Math.PI / 180;
+  return (x, y) => {
+    const Yc = y * Math.cos(t), Zc = y * Math.sin(t) + D;
+    return { x: W / 2 + (shiftX || 0) + f * x / Zc, y: H / 2 + f * Yc / Zc };
+  };
+}
+function render(proj, rotDeg, light) {
+  const probe = C.calTargets();
+  const b2i = C.homography(probe, probe.map(p => proj(p.x, p.y))), i2b = C.invert(b2i);
+  const data = new Uint8ClampedArray(W * H * 4);
+  const rot = -rotDeg * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
+  let seed = 7;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = C.apply(i2b, x, y);
+    const q = { x: p.x * cs - p.y * sn, y: p.x * sn + p.y * cs };
+    const c = boardColor(q.x, q.y), o = 4 * (y * W + x);
+    for (let k = 0; k < 3; k++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; data[o + k] = c[k] * light + ((seed >> 16) % 13) - 6; }
+    data[o + 3] = 255;
+  }
+  const truth = C.CAL_ANGLES.map(a => { const q = C.polar(a + rotDeg, 170); return C.apply(b2i, q.x, q.y); });
+  return { data, truth, b2i };
+}
+
+const cases = [
+  ['gerade 25°',   camera(25, 750, 700), 0, 1.0],
+  ['dunkel',       camera(25, 750, 700), 0, 0.55],
+  ['gedreht +10°', camera(25, 750, 700), 10, 1.0],
+  ['gedreht -12°', camera(25, 750, 700), -12, 1.0],
+  ['schräg 45°',   camera(45, 700, 650), 0, 1.0],
+  ['von unten',    camera(-30, 750, 700), 0, 1.0],
+  ['nah, Seite',   camera(20, 650, 650, 60), 5, 1.0],
+];
+for (const [name, proj, rot, light] of cases) {
+  const img = render(proj, rot, light);
+  const t0 = Date.now(), r = C.findBoard(img.data, W, H), ms = Date.now() - t0;
+  if (!r.ok) { console.log(name.padEnd(14), 'FEHLER:', r.reason); process.exitCode = 1; continue; }
+  const errs = r.points.map((p, i) => Math.hypot(p.x - img.truth[i].x, p.y - img.truth[i].y));
+  const H2 = C.calibrate(r.points); let ok = 0, tot = 0;
+  for (let i = 0; i < 600; i++) {
+    const a = Math.random() * 360, rad = 20 + Math.random() * 145;
+    const want = C.scoreAt(C.polar(a, rad).x, C.polar(a, rad).y);
+    const cp = C.polar(a + rot, rad), ip = C.apply(img.b2i, cp.x, cp.y), phys = C.apply(H2, ip.x, ip.y);
+    tot++; if (want.label === C.scoreAt(phys.x, phys.y).label) ok++;
+  }
+  console.log(name.padEnd(14), 'max. Punktfehler', errs.reduce((m, v) => Math.max(m, v), 0).toFixed(1) + 'px', '| Wertung richtig', (100 * ok / tot).toFixed(0) + '%', '|', ms + 'ms');
+  if (Math.max(...errs) > 12) { console.log('  -> zu ungenau'); process.exitCode = 1; }
+}

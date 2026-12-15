@@ -1,0 +1,46 @@
+name: Claude-Branches automatisch übernehmen
+
+# Jeder Push auf einen claude/*-Branch wird (nach bestandenen Tests) in den
+# Default-Branch gemerged. Danach wird die Darts-Seite neu veröffentlicht.
+on:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    env:
+      DEFAULT: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tests (Darts-App)
+        run: |
+          if [ -d dart/test ]; then
+            for t in dart/test/*.test.js; do node "$t"; done
+          fi
+
+      - name: In den Default-Branch mergen
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout "$DEFAULT"
+          git merge --no-edit "origin/$BRANCH"
+          git push origin "$DEFAULT"
+
+      - name: Darts-Seite neu veröffentlichen
+        run: gh workflow run pages.yml --ref "$DEFAULT"

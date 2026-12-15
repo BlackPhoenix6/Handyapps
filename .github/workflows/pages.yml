@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tests
-        run: node dart/test/core.test.js
+        run: for t in dart/test/*.test.js; do node "$t"; done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -13,25 +13,35 @@
 <header>
   <h1>🎯 Darts</h1>
   <div class="hbtns">
+    <button id="btnStats" class="ghost" title="Statistik">📊</button>
     <button id="btnSound" class="ghost" title="Ansage an/aus">🔊</button>
     <button id="btnRecal" class="ghost hidden" title="Kamera neu kalibrieren">Kalibrieren</button>
     <button id="btnNew" class="ghost hidden">Neu</button>
   </div>
 </header>
 
-<div id="camwrap" class="cam hidden">
-  <video id="video" playsinline muted autoplay></video>
-  <canvas id="overlay"></canvas>
-  <div id="status" class="status"></div>
+<div id="camwrap" class="camcol hidden">
+  <div class="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div id="status" class="status"></div>
+  </div>
+  <div id="zoomRow" class="zoomrow hidden">
+    <button id="zoomOut" class="ghost" aria-label="Weniger zoomen">−</button>
+    <input type="range" id="zoom" aria-label="Zoom">
+    <button id="zoomIn" class="ghost" aria-label="Mehr zoomen">+</button>
+    <span id="zoomVal">1×</span>
+  </div>
 </div>
 
 <main>
   <section id="setup" class="card">
     <h2>Neues Spiel</h2>
-    <div id="names"></div>
+    <label>Spieler (antippen; die Reihenfolge ist die Wurfreihenfolge)</label>
+    <div id="plist" class="plist"></div>
     <div class="row">
-      <button id="addPlayer" class="ghost">+ Spieler</button>
-      <button id="delPlayer" class="ghost">− Spieler</button>
+      <input type="text" id="newName" maxlength="20" placeholder="Neuer Spieler">
+      <button id="addNew" class="ghost" style="flex:0 0 auto">+ Hinzufügen</button>
     </div>
     <label>Startpunkte
       <select id="startScore"><option>301</option><option selected>501</option><option>701</option></select>
@@ -44,18 +54,24 @@
       </label>
       <p class="hint">Niedrig = erkennt auch kleine Veränderungen, aber öfter Fehlalarme. Höher, wenn Schatten oder Flackern stören.</p>
     </details>
-    <button id="goCam" class="primary">📷 Mit Kamera starten</button>
-    <button id="goManual" class="ghost">Ohne Kamera (manuell eintippen)</button>
     <p id="camError" class="err hidden"></p>
+    <div class="actions">
+      <button id="goCam" class="primary wide">📷 Mit Kamera starten</button>
+      <button id="goManual" class="ghost wide">Ohne Kamera (manuell eintippen)</button>
+    </div>
   </section>
 
   <section id="cal" class="card hidden">
     <h2>Kamera einmessen</h2>
     <p id="calText"></p>
-    <p class="hint">Tipp auf die Drahtkreuzung außen am Doppelring. Punkte lassen sich mit dem Finger verschieben. Die Kamera danach nicht mehr bewegen.</p>
-    <div class="row">
-      <button id="calReset" class="ghost">Zurücksetzen</button>
-      <button id="calDone" class="primary" disabled>Fertig</button>
+    <p class="hint">Die App sucht die Scheibe selbst (die 20 sollte oben im Bild sein). Klappt das nicht: die Drahtkreuzungen außen am Doppelring antippen. Punkte lassen sich mit dem Finger verschieben. Die Kamera danach nicht mehr bewegen.</p>
+    <div class="actions">
+      <div class="row">
+        <button id="calAuto" class="ghost">🔍 Neu suchen</button>
+        <button id="calRot" class="ghost">↻ Drehen</button>
+        <button id="calReset" class="ghost">Leeren</button>
+      </div>
+      <button id="calDone" class="primary wide" disabled>Fertig</button>
     </div>
   </section>
 
@@ -65,10 +81,12 @@
       <div id="turnInfo" class="turninfo"></div>
       <div id="chips" class="chips"></div>
       <div id="turnMsg" class="turnmsg hidden"></div>
-      <div class="row">
-        <button id="btnUndo" class="ghost">↶ Zurück</button>
-        <button id="btnAdd" class="ghost">+ Wurf</button>
-        <button id="btnNext" class="primary">Weiter ▶</button>
+      <div class="actions">
+        <div class="row">
+          <button id="btnUndo" class="ghost">↶ Zurück</button>
+          <button id="btnAdd" class="ghost">+ Wurf</button>
+          <button id="btnNext" class="primary">Weiter ▶</button>
+        </div>
       </div>
     </div>
   </section>
@@ -95,7 +113,13 @@
   </div>
 </div>
 
+<div id="stats" class="overlay hidden">
+  <div class="ovbar"><h2>📊 Statistik</h2><button id="statsClose" class="ghost">✕ Schließen</button></div>
+  <div id="statsBody"></div>
+</div>
+
 <script src="core.js"></script>
+<script src="stats.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
