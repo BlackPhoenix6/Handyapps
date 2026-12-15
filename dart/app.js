@@ -13,22 +13,48 @@
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
   var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true };
-  var dragIdx = -1, nameCount = 2, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
+  var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
+  // ---------- Speicher & Spieler ----------
+  var mem = {}, ls = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } };
+  try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
+  var store = DartStats.createStore(ls), selected = store.selection(), gameLog = null;
+  var statsPid = null, heatRange = 0, heatDots = true;
+
   // ---------- Setup ----------
-  function renderNames() {
-    var old = [].map.call(document.querySelectorAll('#names input'), function (i) { return i.value; });
-    var h = '';
-    for (var i = 0; i < nameCount; i++) {
-      h += '<input type="text" maxlength="14" placeholder="Spieler ' + (i + 1) + '" value="' + esc(old[i] || '') + '">';
-    }
-    $('names').innerHTML = h;
+  function renderPlayers() {
+    var list = store.players();
+    selected = selected.filter(function (id) { return list.some(function (p) { return p.id === id; }); });
+    $('plist').innerHTML = list.length ? list.map(function (p) {
+      var i = selected.indexOf(p.id);
+      return '<button class="pchip' + (i >= 0 ? ' on' : '') + '" data-id="' + p.id + '">' + (i >= 0 ? '<b>' + (i + 1) + '</b>' : '') + esc(p.name) + '</button>';
+    }).join('') : '<p class="hint">Noch keine Spieler. Namen eingeben und „Hinzufügen“ tippen. Spieler und Statistiken bleiben auf diesem Handy gespeichert.</p>';
   }
-  $('addPlayer').onclick = function () { if (nameCount < 4) { nameCount++; renderNames(); } };
-  $('delPlayer').onclick = function () { if (nameCount > 1) { nameCount--; renderNames(); } };
+  $('plist').onclick = function (e) {
+    var b = e.target.closest('.pchip'); if (!b) return;
+    var id = b.getAttribute('data-id'), i = selected.indexOf(id);
+    if (i >= 0) selected.splice(i, 1); else if (selected.length < 6) selected.push(id);
+    store.setSelection(selected); renderPlayers();
+  };
+  function addNewPlayer() {
+    var p = store.addPlayer($('newName').value);
+    if (!p) return;
+    $('newName').value = '';
+    if (selected.indexOf(p.id) < 0 && selected.length < 6) selected.push(p.id);
+    store.setSelection(selected); renderPlayers();
+  }
+  $('addNew').onclick = addNewPlayer;
+  $('newName').addEventListener('keydown', function (e) { if (e.key === 'Enter') addNewPlayer(); });
+  function needPlayers() {
+    if (!selected.length) {
+      $('camError').textContent = 'Bitte mindestens einen Spieler auswählen oder hinzufügen.';
+      $('camError').classList.remove('hidden'); return false;
+    }
+    return true;
+  }
   $('sens').oninput = function () { thr = +this.value; };
-  renderNames();
+  renderPlayers();
 
   function show(p) {
     phase = p;
@@ -39,6 +65,7 @@
     $('zoomRow').classList.toggle('hidden', !zoomCaps || p === 'setup');
     document.body.classList.toggle('nocam', !stream || p === 'setup');
     $('btnNew').classList.toggle('hidden', p === 'setup');
+    if (p === 'setup') renderPlayers();
     $('btnRecal').classList.toggle('hidden', !(p === 'game' && stream));
     drawOverlay();
   }
@@ -77,6 +104,7 @@
 
   $('goCam').onclick = async function () {
     $('camError').classList.add('hidden');
+    if (!needPlayers()) return;
     try {
       await startCamera();
     } catch (e) {
@@ -91,7 +119,7 @@
       calPts = saved.pts; applyCal(); startGame();
     } else { enterCal(); }
   };
-  $('goManual').onclick = function () { startGame(); };
+  $('goManual').onclick = function () { $('camError').classList.add('hidden'); if (needPlayers()) startGame(); };
   $('btnRecal').onclick = function () { enterCal(); };
 
   // ---------- Zoom (Kamera-Hardware-Zoom) ----------
@@ -233,11 +261,11 @@
   // ---------- Spiel ----------
   function startGame() {
     cfg.start = +$('startScore').value; cfg.dbl = $('doubleOut').checked;
-    var ins = document.querySelectorAll('#names input');
-    players = [];
-    for (var i = 0; i < nameCount; i++) {
-      players.push({ name: (ins[i] && ins[i].value.trim()) || ('Spieler ' + (i + 1)), rem: cfg.start, darts: 0, pts: 0 });
-    }
+    var all = store.players();
+    players = selected.map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; })
+      .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, rem: cfg.start, darts: 0, pts: 0 }; });
+    if (!players.length) { show('setup'); return; }
+    gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
     cur = 0; history = []; lastTip = null;
     turn = { start: cfg.start, darts: [] };
     det.rebase = true; det.prev = null; det.changed = false;
@@ -245,8 +273,19 @@
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
     say('Spiel startet. ' + players[0].name + ' beginnt.');
   }
+  function turnRecord(p, t, bust) {
+    return { p: p.id, s: t.start, d: t.darts.map(function (d) { return [d.m, d.n, d.x == null ? null : d.x, d.y == null ? null : d.y]; }), b: bust ? 1 : 0 };
+  }
+  function saveGame() {
+    if (!gameLog) return;
+    if (gameLog.turns.length) store.upsertGame(gameLog); else store.removeGame(gameLog.id);
+  }
   $('btnNew').onclick = function () {
-    if (phase === 'game' && !confirm('Spiel abbrechen?')) return;
+    if (phase === 'game') {
+      if (!confirm('Spiel abbrechen? Bisherige Würfe bleiben in der Statistik.')) return;
+      if (gameLog && turn.darts.length) { gameLog.turns.push(turnRecord(players[cur], turn, ev().bust)); }
+      saveGame(); gameLog = null;
+    }
     show('setup');
   };
 
@@ -302,16 +341,21 @@
     else if (history.length) {
       var h = history.pop();
       players = h.players; cur = h.cur; turn = { start: h.start, darts: h.darts.slice(0, -1) };
-      if (!h.darts.length) turn.darts = [];
+      if (gameLog) { gameLog.turns.length = h.tl; gameLog.done = false; gameLog.w = null; saveGame(); }
     }
     lastTip = null; render(); drawOverlay();
   };
 
   $('btnNext').onclick = function () {
     var e = ev();
-    if (e.won) { show('setup'); return; }
+    if (e.won) {
+      if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, false)); gameLog.done = true; gameLog.w = players[cur].id; saveGame(); }
+      var wid = players[cur].id; gameLog = null;
+      show('setup'); openStats(wid); return;
+    }
     // auch eine unvollständige Runde (z. B. weniger als 3 Pfeile) lässt sich beenden
-    history.push({ players: JSON.parse(JSON.stringify(players)), cur: cur, start: turn.start, darts: turn.darts.slice() });
+    history.push({ players: JSON.parse(JSON.stringify(players)), cur: cur, start: turn.start, darts: turn.darts.slice(), tl: gameLog ? gameLog.turns.length : 0 });
+    if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, e.bust)); saveGame(); }
     var p = players[cur];
     p.rem = e.rem; p.darts += turn.darts.length; p.pts += e.bust ? 0 : turn.start - e.rem;
     cur = (cur + 1) % players.length;
@@ -351,6 +395,173 @@
   };
   $('pad').addEventListener('pointerdown', function (e) { if (e.target === $('pad')) closePad(); });
 
+
+  // ---------- Statistik ----------
+  var SD = window.DartStats;
+  function fmt(v, d) { return (+v).toFixed(d == null ? 1 : d).replace('.', ','); }
+  function openStats(pid) {
+    var list = store.players();
+    if (!list.length) { statsPid = null; }
+    else if (pid && list.some(function (p) { return p.id === pid; })) statsPid = pid;
+    else if (!statsPid || !list.some(function (p) { return p.id === statsPid; })) statsPid = (selected[0] && list.some(function (p) { return p.id === selected[0]; })) ? selected[0] : list[0].id;
+    $('stats').classList.remove('hidden'); $('stats').scrollTop = 0;
+    renderStats();
+  }
+  $('btnStats').onclick = function () { openStats(null); };
+  $('statsClose').onclick = function () { $('stats').classList.add('hidden'); };
+
+  function statCard(v, l, sub) { return '<div class="stat"><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>'; }
+  function barRow(name, count, total) {
+    var pct = total ? count / total * 100 : 0;
+    return '<div class="barrow"><span class="n">' + name + '</span><span class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></span><span class="p">' + fmt(pct, 0) + ' %</span></div>';
+  }
+  function sparkline(trend) {
+    if (trend.length < 2) return '<p class="hint">Noch zu wenige Spiele für einen Verlauf.</p>';
+    var W = 300, Hh = 70, vals = trend.map(function (t) { return t.avg; }), mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    if (mx - mn < 1) { mx += 1; mn -= 1; }
+    var pts = vals.map(function (v, i) { return (i / (vals.length - 1) * (W - 8) + 4).toFixed(1) + ',' + (Hh - 6 - (v - mn) / (mx - mn) * (Hh - 12)).toFixed(1); });
+    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none"><polyline fill="none" stroke="#3ddc84" stroke-width="2.5" stroke-linejoin="round" points="' + pts.join(' ') + '"/></svg>' +
+      '<div class="hint">Ø 3-Dart pro Spiel (letzte ' + vals.length + ' Spiele): ' + fmt(vals[0]) + ' → ' + fmt(vals[vals.length - 1]) + '</div>';
+  }
+
+  function renderStats() {
+    var list = store.players(), body = $('statsBody');
+    if (!list.length) { body.innerHTML = '<p class="hint">Noch keine Spieler. Lege auf dem Startbildschirm Spieler an und spiele ein Spiel, dann erscheinen hier die Statistiken.</p>'; return; }
+    var games = store.games(), st = SD.computeStats(games, statsPid), pl = list.filter(function (p) { return p.id === statsPid; })[0];
+    var h = '<div class="plist">' + list.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '">' + esc(p.name) + '</button>'; }).join('') + '</div>';
+    if (!st.darts) {
+      h += '<div class="card"><p>Für <b>' + esc(pl.name) + '</b> gibt es noch keine Würfe. Nach dem ersten Spiel siehst du hier Durchschnitt, Checkout-Quote, 180er und deine Heatmap.</p></div>';
+    } else {
+      h += '<div class="sec">Überblick</div><div class="grid2">' +
+        statCard(st.games, 'Spiele', 'gewonnen: ' + st.wins + ' (' + fmt(st.winPct, 0) + ' %)') +
+        statCard(fmt(st.avg3), 'Ø 3-Dart', 'First 9: ' + fmt(st.first9)) +
+        statCard(st.highTurn, 'Höchste Aufnahme', '') +
+        statCard(st.c180, '180er', '140+: ' + st.c140 + ' · 100+: ' + st.c100 + ' · 60+: ' + st.c60) +
+        statCard(st.highFinish || '–', 'Höchstes Finish', st.avgFinish ? 'Ø Finish: ' + fmt(st.avgFinish, 0) : '') +
+        statCard(st.bestLeg || '–', 'Bestes Leg (Darts)', '') +
+        statCard(st.dblAttempts ? fmt(st.dblPct, 0) + ' %' : '–', 'Doppelquote', st.dblHits + ' von ' + st.dblAttempts + ' Versuchen') +
+        statCard(fmt(st.t20Pct, 1) + ' %', 'Triple-20-Quote', st.t20 + ' von ' + st.darts + ' Darts') +
+        '</div>';
+      var d = st.dist, tot = st.darts;
+      h += '<div class="sec">Trefferverteilung (' + tot + ' Darts)</div><div class="card">' +
+        barRow('Single', d.single, tot) + barRow('Double', d.double, tot) + barRow('Triple', d.triple, tot) +
+        barRow('Bull 25', d.bull25, tot) + barRow('Bullseye', d.bull50, tot) + barRow('Daneben', d.miss, tot) + '</div>';
+      h += '<div class="sec">Meistgetroffene Felder</div><div class="card">' +
+        st.favs.map(function (f) { return barRow(f.n === 25 ? 'Bull' : String(f.n), f.count, tot); }).join('') + '</div>';
+      h += '<div class="sec">Verlauf</div><div class="card">' + sparkline(st.trend) + '</div>';
+      h += '<div class="sec">Heatmap – wohin wirfst du?</div><div class="heatwrap"><div class="heatctl">' +
+        '<select id="heatRange"><option value="0"' + (heatRange === 0 ? ' selected' : '') + '>Alle Würfe</option><option value="10"' + (heatRange === 10 ? ' selected' : '') + '>Letzte 10 Spiele</option><option value="3"' + (heatRange === 3 ? ' selected' : '') + '>Letzte 3 Spiele</option></select>' +
+        '<label><input type="checkbox" id="heatDots"' + (heatDots ? ' checked' : '') + '> Einzelwürfe</label></div>' +
+        '<canvas id="heat" width="420" height="420"></canvas><div class="legend"></div><div id="heatInfo" class="hint"></div></div>';
+    }
+    if (list.length > 1) {
+      h += '<div class="sec">Spielervergleich</div><div class="card"><table class="cmp"><tr><th>Spieler</th><th>Sp.</th><th>Siege</th><th>Ø</th><th>180</th><th>Finish</th></tr>' +
+        list.map(function (p) { var q = SD.computeStats(games, p.id); return '<tr><td>' + esc(p.name) + '</td><td>' + q.games + '</td><td>' + q.wins + '</td><td>' + (q.darts ? fmt(q.avg3) : '–') + '</td><td>' + q.c180 + '</td><td>' + (q.highFinish || '–') + '</td></tr>'; }).join('') + '</table></div>';
+    }
+    h += '<div class="sec">Daten</div><div class="card"><div class="row"><button id="exportBtn" class="ghost">⬇ Sichern</button><button id="importBtn" class="ghost">⬆ Einspielen</button></div>' +
+      '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
+      '<div class="row"><button id="renameBtn" class="ghost">✎ Umbenennen</button><button id="delBtn" class="ghost danger">🗑 ' + esc(pl.name) + ' löschen</button></div>' +
+      '<p class="hint">Alles liegt nur in diesem Browser. Mit „Sichern“ erzeugst du eine Datei als Backup, z. B. vor einem Handywechsel.</p></div>';
+    body.innerHTML = h;
+    if (st.darts) drawHeat(st);
+  }
+
+  // ----- Heatmap -----
+  var HEAT_EXTENT = 200;
+  function heatColor(v) {
+    var stops = [[0, 0, 60, 255], [.25, 0, 200, 255], [.5, 60, 220, 60], [.75, 255, 220, 0], [1, 255, 40, 0]], i = 1;
+    while (i < stops.length - 1 && v > stops[i][0]) i++;
+    var a = stops[i - 1], b = stops[i], t = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0])));
+    return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+  }
+  function drawBoardBase(c, size) {
+    var k = size / (2 * HEAT_EXTENT), cx = size / 2, cy = size / 2, R = C.R, i;
+    c.fillStyle = '#0b0d11'; c.fillRect(0, 0, size, size);
+    c.fillStyle = '#16181d'; c.beginPath(); c.arc(cx, cy, 190 * k, 0, 7); c.fill();
+    function wedge(i, r0, r1, col) {
+      var a0 = (i * 18 - 9 - 90) * Math.PI / 180, a1 = a0 + 18 * Math.PI / 180;
+      c.fillStyle = col; c.beginPath(); c.arc(cx, cy, r1 * k, a0, a1); c.arc(cx, cy, r0 * k, a1, a0, true); c.closePath(); c.fill();
+    }
+    for (i = 0; i < 20; i++) {
+      var even = i % 2 === 0, single = even ? '#26282d' : '#8d8870', ring = even ? '#7a2424' : '#206b3d';
+      wedge(i, R.bullOuter, R.tripleIn, single); wedge(i, R.tripleIn, R.tripleOut, ring);
+      wedge(i, R.tripleOut, R.doubleIn, single); wedge(i, R.doubleIn, R.doubleOut, ring);
+    }
+    c.fillStyle = '#206b3d'; c.beginPath(); c.arc(cx, cy, R.bullOuter * k, 0, 7); c.fill();
+    c.fillStyle = '#7a2424'; c.beginPath(); c.arc(cx, cy, R.bullInner * k, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.75)'; c.font = 'bold ' + Math.round(size / 28) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    C.SECTORS.forEach(function (n, j) { var p = C.polar(j * 18, 183); c.fillText(String(n), cx + p.x * k, cy + p.y * k); });
+  }
+  function drawHeat(st) {
+    var cv = $('heat'); if (!cv) return;
+    var c = cv.getContext('2d'), size = cv.width, k = size / (2 * HEAT_EXTENT);
+    var pts = SD.heatPoints(st, heatRange);
+    drawBoardBase(c, size);
+    var info = $('heatInfo');
+    if (pts.length < 5) {
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, size / 2 - 34, size, 68);
+      c.fillStyle = '#fff'; c.font = Math.round(size / 24) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('Noch zu wenige Würfe mit Kamera-Position', size / 2, size / 2);
+      info.textContent = 'Die Heatmap braucht Würfe, die per Kamera erkannt wurden (von Hand eingetippte haben keine Position). Bisher: ' + pts.length + '.';
+      return;
+    }
+    var N = 100, grid = SD.heatGrid(pts, N, HEAT_EXTENT, 9), off = document.createElement('canvas'); off.width = off.height = N;
+    var octx = off.getContext('2d'), img = octx.createImageData(N, N);
+    for (var i = 0; i < N * N; i++) {
+      var v = grid[i], col = heatColor(v), a = v < 0.03 ? 0 : Math.min(0.88, Math.pow(v, 0.55) * 0.95);
+      img.data[4 * i] = col[0]; img.data[4 * i + 1] = col[1]; img.data[4 * i + 2] = col[2]; img.data[4 * i + 3] = a * 255;
+    }
+    octx.putImageData(img, 0, 0);
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(off, 0, 0, size, size);
+    if (heatDots) {
+      c.fillStyle = 'rgba(255,255,255,.85)'; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 1;
+      pts.forEach(function (p) { c.beginPath(); c.arc(size / 2 + p.x * k, size / 2 + p.y * k, 2.4, 0, 7); c.fill(); c.stroke(); });
+    }
+    var b = SD.bias(pts);
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath();
+    var bx = size / 2 + b.x * k, by = size / 2 + b.y * k;
+    c.moveTo(bx - 9, by); c.lineTo(bx + 9, by); c.moveTo(bx, by - 9); c.lineTo(bx, by + 9); c.stroke();
+    var dirs = [];
+    if (Math.abs(b.x) >= 4) dirs.push(fmt(Math.abs(b.x), 0) + ' mm ' + (b.x < 0 ? 'links' : 'rechts'));
+    if (Math.abs(b.y) >= 4) dirs.push(fmt(Math.abs(b.y), 0) + ' mm ' + (b.y < 0 ? 'über' : 'unter'));
+    info.innerHTML = pts.length + ' Würfe mit Position (von ' + st.darts + '). Das Kreuz ist der Schwerpunkt deiner Würfe: ' + (dirs.length ? dirs.join(', ') + ' der Scheibenmitte' : 'in der Scheibenmitte') + '. Streuung: ca. ' + fmt(b.spread, 0) + ' mm (je kleiner, desto gleichmäßiger).';
+  }
+
+  $('statsBody').addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-pid]');
+    if (chip) { statsPid = chip.getAttribute('data-pid'); return renderStats(); }
+    var id = e.target.id;
+    if (id === 'exportBtn') {
+      var blob = new Blob([JSON.stringify(store.exportAll())], { type: 'application/json' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'darts-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    } else if (id === 'importBtn') { $('importFile').click(); }
+    else if (id === 'renameBtn') {
+      var cur0 = store.players().filter(function (p) { return p.id === statsPid; })[0], nn = prompt('Neuer Name:', cur0 ? cur0.name : '');
+      if (nn && store.renamePlayer(statsPid, nn)) { renderStats(); renderPlayers(); }
+    } else if (id === 'delBtn') {
+      var pp = store.players().filter(function (p) { return p.id === statsPid; })[0];
+      if (pp && confirm(pp.name + ' mit allen Würfen und Statistiken löschen? Das lässt sich nicht rückgängig machen.')) {
+        store.removePlayer(statsPid, true); selected = selected.filter(function (x) { return x !== statsPid; }); store.setSelection(selected);
+        statsPid = null; renderPlayers(); openStats(null);
+      }
+    }
+  });
+  $('statsBody').addEventListener('change', function (e) {
+    if (e.target.id === 'heatRange') { heatRange = +e.target.value; renderStats(); }
+    else if (e.target.id === 'heatDots') { heatDots = e.target.checked; renderStats(); }
+    else if (e.target.id === 'importFile') {
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        var ok = false; try { ok = store.importAll(JSON.parse(r.result)); } catch (er) {}
+        alert(ok ? 'Sicherung eingespielt.' : 'Die Datei ist keine gültige Darts-Sicherung.');
+        selected = store.selection(); renderPlayers(); renderStats();
+      };
+      r.readAsText(f);
+    }
+  });
+
   // ---------- Ansage ----------
   function say(t) {
     if (!soundOn || !('speechSynthesis' in window)) return;
@@ -387,6 +598,7 @@
     if (r.status === 'hand') { setStatus('Hand oder großes Objekt im Bild – ignoriert'); return; }
     if (r.status !== 'dart') { setStatus('Bereit – wirf!'); return; }
     var vx = r.tip.x * K, vy = r.tip.y * K, b = C.apply(H, vx, vy), d = C.scoreAt(b.x, b.y);
+    d.x = Math.round(b.x); d.y = Math.round(b.y);
     det.baseline = frame;
     lastTip = { x: vx, y: vy, label: d.label };
     addDart(d); drawOverlay();
