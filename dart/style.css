@@ -20,10 +20,10 @@ label.chk{display:flex;align-items:center;gap:10px;font-size:16px;color:var(--tx
 label.chk input{width:22px;height:22px}
 input[type=range]{width:100%}
 details{margin-top:12px}summary{color:var(--dim)}
-#goCam,#goManual{width:100%;margin-top:12px}
+button.wide{width:100%;margin-top:8px}
 .hint{color:var(--dim);font-size:13px;margin:6px 0}
 .err{color:var(--red)}
-.cam{position:relative;width:100%;max-width:640px;margin:0 auto;background:#000}
+.cam{position:relative;width:min(100%,calc((100dvh - 48px) * var(--ar,1.78)));max-width:640px;margin:0 auto;background:#000}
 .cam video{display:block;width:100%;height:auto}
 .cam canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .status{position:absolute;left:8px;bottom:8px;right:8px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:8px;font-size:14px}
@@ -47,3 +47,19 @@ details{margin-top:12px}summary{color:var(--dim)}
 .nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
 .nums button{padding:10px 0;font-size:18px;font-weight:700}
 .sheet .row button{padding:10px 6px}
+
+/* Knöpfe immer sichtbar: unten angeheftet */
+.actions{position:sticky;bottom:0;z-index:5;margin:8px -14px -14px;padding:12px 14px max(12px,env(safe-area-inset-bottom));background:linear-gradient(rgba(26,29,36,0),var(--card) 22%);border-radius:0 0 14px 14px}
+.actions .row{margin-top:0}
+.actions button.wide:first-child{margin-top:0}
+.turn .actions{margin-top:6px}
+/* Querformat auf dem Handy: Kamera links, Bedienung rechts */
+@media (orientation:landscape) and (max-height:600px){
+  html,body{height:100%;overflow:hidden}
+  body{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100dvh}
+  header{grid-column:1/-1;padding:4px 12px}
+  header h1{font-size:17px}
+  .cam{grid-column:1;grid-row:2;align-self:start;margin:0;width:min(55vw,calc((100dvh - 48px) * var(--ar,1.78)))}
+  main{grid-column:2;grid-row:2;overflow-y:auto;height:100%;padding-bottom:0}
+  body.nocam main{grid-column:1/-1;max-width:none}
+}

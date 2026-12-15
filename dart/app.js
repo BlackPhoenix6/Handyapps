@@ -13,7 +13,7 @@
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
   var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true };
-  var dragIdx = -1, nameCount = 2;
+  var dragIdx = -1, nameCount = 2, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var padCb = null, padMult = 1;
 
   // ---------- Setup ----------
@@ -35,7 +35,8 @@
     $('setup').classList.toggle('hidden', p !== 'setup');
     $('cal').classList.toggle('hidden', p !== 'cal');
     $('game').classList.toggle('hidden', p !== 'game');
-    $('camwrap').classList.toggle('hidden', !stream);
+    $('camwrap').classList.toggle('hidden', !stream || p === 'setup');
+    document.body.classList.toggle('nocam', !stream || p === 'setup');
     $('btnNew').classList.toggle('hidden', p === 'setup');
     $('btnRecal').classList.toggle('hidden', !(p === 'game' && stream));
     drawOverlay();
@@ -57,6 +58,7 @@
     vw = v.videoWidth; vh = v.videoHeight;
     $('overlay').width = vw; $('overlay').height = vh;
     DW = 640; DH = Math.round(DW * vh / vw); K = vw / DW;
+    document.documentElement.style.setProperty('--ar', (vw / vh).toFixed(4));
     small.width = DW; small.height = DH;
     sctx = small.getContext('2d', { willReadFrequently: true });
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
@@ -75,12 +77,39 @@
     try { saved = JSON.parse(localStorage.getItem('dart.cal')); } catch (e) {}
     if (saved && saved.vw === vw && saved.vh === vh && saved.pts && saved.pts.length === 4) {
       calPts = saved.pts; applyCal(); startGame();
-    } else { calPts = []; H = null; show('cal'); updateCalUi(); }
+    } else { enterCal(); }
   };
   $('goManual').onclick = function () { startGame(); };
-  $('btnRecal').onclick = function () { calPts = []; H = null; show('cal'); updateCalUi(); };
+  $('btnRecal').onclick = function () { enterCal(); };
 
   // ---------- Kalibrierung ----------
+  function enterCal() {
+    calPts = []; H = null; Hinv = null; rotSteps = 0; calAuto = false; autoStable = null; autoTry = true;
+    show('cal'); updateCalUi();
+  }
+  function grabRGBA() {
+    sctx.drawImage($('video'), 0, 0, DW, DH);
+    return sctx.getImageData(0, 0, DW, DH).data;
+  }
+  // Scheibe automatisch suchen. manual=true: sofort übernehmen, sonst erst nach 2 gleichen Treffern
+  function runAuto(manual) {
+    if (!stream || phase !== 'cal' || !sctx || $('video').readyState < 2) return;
+    var r = C.findBoard(grabRGBA(), DW, DH, { rotSteps: rotSteps });
+    if (!r.ok) {
+      autoStable = null;
+      if (manual || calPts.length === 0) $('calText').innerHTML = 'Suche Scheibe… <span class="hint">(' + r.reason + ')</span><br>Oder die 4 Punkte selbst antippen.';
+      return;
+    }
+    var pts = r.points.map(function (p) { return { x: p.x * K, y: p.y * K }; });
+    if (!manual) {
+      var same = autoStable && autoStable.every(function (a, i) { return Math.hypot(a.x - pts[i].x, a.y - pts[i].y) < 5 * K; });
+      if (!same) { autoStable = pts; return; }
+    }
+    calPts = pts; autoTry = false; calAuto = true; updateCalUi();
+  }
+  setInterval(function () { if (phase === 'cal' && autoTry && calPts.length === 0) runAuto(false); }, 900);
+  $('calAuto').onclick = function () { rotSteps = 0; runAuto(true); autoTry = calPts.length === 0; };
+  $('calRot').onclick = function () { rotSteps = (rotSteps + 1) % 10; calPts = []; runAuto(true); };
   function applyCal() {
     H = calPts.length === 4 ? C.calibrate(calPts) : null;
     Hinv = H ? C.invert(H) : null;
@@ -91,12 +120,13 @@
     var n = calPts.length;
     $('calText').innerHTML = n < 4
       ? 'Punkt <b>' + (n + 1) + ' von 4</b>: Draht zwischen <b>' + C.CAL_NAMES[n] + '</b>'
-      : 'Passt das Raster auf die Scheibe? Sonst Punkte verschieben.';
+      : (calAuto ? '✅ Scheibe erkannt. Liegt das Raster genau auf der Scheibe und steht die <b>20 oben</b>? Dann <b>Fertig</b>. Sonst „↻ Drehen“ oder Punkte verschieben.'
+                 : 'Passt das Raster auf die Scheibe? Sonst Punkte verschieben.');
     $('calDone').disabled = n < 4;
     if (n === 4) { H = C.calibrate(calPts); Hinv = H ? C.invert(H) : null; }
     drawOverlay();
   }
-  $('calReset').onclick = function () { calPts = []; H = null; updateCalUi(); };
+  $('calReset').onclick = function () { calPts = []; H = null; Hinv = null; calAuto = false; autoTry = false; updateCalUi(); };
   $('calDone').onclick = function () {
     applyCal();
     try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts })); } catch (e) {}
@@ -112,6 +142,7 @@
     if (phase !== 'cal') return;
     var p = evPos(e), best = -1, bd = 36 * p.scale;
     calPts.forEach(function (c, i) { var d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = i; } });
+    autoTry = false;
     if (best < 0 && calPts.length < 4) { calPts.push({ x: p.x, y: p.y }); best = calPts.length - 1; }
     dragIdx = best;
     if (best >= 0) { ov.setPointerCapture(e.pointerId); updateCalUi(); }
@@ -144,6 +175,11 @@
         var qa = C.apply(Hinv, a.x, a.y), qb = C.apply(Hinv, b.x, b.y);
         c.beginPath(); c.moveTo(qa.x, qa.y); c.lineTo(qb.x, qb.y); c.stroke();
       }
+    }
+    if (Hinv && phase === 'cal') {
+      c.font = 'bold ' + (vw / 36) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.9)';
+      C.SECTORS.forEach(function (n, i) { var pp = C.polar(i * 18, 135), qq = C.apply(Hinv, pp.x, pp.y); c.fillText(String(n), qq.x, qq.y); });
+      c.textAlign = 'start';
     }
     if (phase === 'cal') {
       c.font = (vw / 28) + 'px system-ui'; c.textBaseline = 'middle';

@@ -44,18 +44,24 @@
       </label>
       <p class="hint">Niedrig = erkennt auch kleine Veränderungen, aber öfter Fehlalarme. Höher, wenn Schatten oder Flackern stören.</p>
     </details>
-    <button id="goCam" class="primary">📷 Mit Kamera starten</button>
-    <button id="goManual" class="ghost">Ohne Kamera (manuell eintippen)</button>
     <p id="camError" class="err hidden"></p>
+    <div class="actions">
+      <button id="goCam" class="primary wide">📷 Mit Kamera starten</button>
+      <button id="goManual" class="ghost wide">Ohne Kamera (manuell eintippen)</button>
+    </div>
   </section>
 
   <section id="cal" class="card hidden">
     <h2>Kamera einmessen</h2>
     <p id="calText"></p>
-    <p class="hint">Tipp auf die Drahtkreuzung außen am Doppelring. Punkte lassen sich mit dem Finger verschieben. Die Kamera danach nicht mehr bewegen.</p>
-    <div class="row">
-      <button id="calReset" class="ghost">Zurücksetzen</button>
-      <button id="calDone" class="primary" disabled>Fertig</button>
+    <p class="hint">Die App sucht die Scheibe selbst (die 20 sollte oben im Bild sein). Klappt das nicht: die Drahtkreuzungen außen am Doppelring antippen. Punkte lassen sich mit dem Finger verschieben. Die Kamera danach nicht mehr bewegen.</p>
+    <div class="actions">
+      <div class="row">
+        <button id="calAuto" class="ghost">🔍 Neu suchen</button>
+        <button id="calRot" class="ghost">↻ Drehen</button>
+        <button id="calReset" class="ghost">Leeren</button>
+      </div>
+      <button id="calDone" class="primary wide" disabled>Fertig</button>
     </div>
   </section>
 
@@ -65,10 +71,12 @@
       <div id="turnInfo" class="turninfo"></div>
       <div id="chips" class="chips"></div>
       <div id="turnMsg" class="turnmsg hidden"></div>
-      <div class="row">
-        <button id="btnUndo" class="ghost">↶ Zurück</button>
-        <button id="btnAdd" class="ghost">+ Wurf</button>
-        <button id="btnNext" class="primary">Weiter ▶</button>
+      <div class="actions">
+        <div class="row">
+          <button id="btnUndo" class="ghost">↶ Zurück</button>
+          <button id="btnAdd" class="ghost">+ Wurf</button>
+          <button id="btnNext" class="primary">Weiter ▶</button>
+        </div>
       </div>
     </div>
   </section>
