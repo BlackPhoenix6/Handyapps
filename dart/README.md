@@ -15,6 +15,15 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
 
+## Spieler & Statistik
+- Spieler legst du auf dem Startbildschirm an und tippst sie in Wurfreihenfolge an. Sie bleiben im Browser gespeichert.
+- 📊 oben rechts öffnet die Statistik: Spiele/Siege, Ø 3-Dart, First 9, höchste Aufnahme, 180er/140+/100+/60+,
+  höchstes Finish, bestes Leg, Doppelquote, Triple-20-Quote, Trefferverteilung, meistgetroffene Felder,
+  Verlauf pro Spiel und Spielervergleich.
+- **Heatmap**: zeigt, wohin ein Spieler wirft (nur Würfe, die per Kamera erkannt wurden – von Hand eingetippte haben
+  keine Position), mit Schwerpunkt und Streuung. Filter: alle Würfe / letzte 10 / letzte 3 Spiele.
+- Alles liegt nur im Browser dieses Handys. Unter „Daten“ gibt es **Sichern** (Datei) und **Einspielen**.
+
 ## Zoom
 Unter dem Kamerabild gibt es eine Zoom-Leiste (Regler, − und +), sofern das Handy den Kamera-Zoom über den Browser anbietet.
 Nach dem Zoomen misst sich die Scheibe automatisch neu ein, weil sich der Bildausschnitt ändert.
@@ -26,5 +35,5 @@ Ohne Zoom-Unterstützung erscheint die Leiste nicht – dann das Handy näher an
 - Kamerazugriff geht nur über https (oder localhost).
 
 ## Technik
-`core.js` (Geometrie, Wertung, Spiellogik, Pfeilerkennung per Bilddifferenz), `app.js` (Oberfläche).
-Tests: `node dart/test/core.test.js` und `node dart/test/board.test.js` (gerenderte Scheiben mit Perspektive).
+`core.js` (Geometrie, Wertung, Spiellogik, Scheiben- und Pfeilerkennung), `stats.js` (Spieler, Speicher, Statistik, Heatmap-Berechnung), `app.js` (Oberfläche).
+Tests: `for t in dart/test/*.test.js; do node $t; done` (Logik, gerenderte Scheiben mit Perspektive, Statistik).

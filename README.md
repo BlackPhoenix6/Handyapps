@@ -33,3 +33,6 @@ Lokal: `./gradlew assembleDebug` (benötigt Android-SDK).
 ## Darts-Scoring (Handy-Browser)
 Unter `dart/` liegt eine kostenlose Web-App, die Dartwürfe per Handykamera erkennt und zählt.
 Siehe `dart/README.md`. Sie wird per GitHub Pages veröffentlicht (Workflow `pages.yml`).
+
+Jeder Push auf einen `claude/*`-Branch wird nach bestandenen Tests automatisch in den Default-Branch gemerged
+(`.github/workflows/auto-merge.yml`) und die Darts-Seite neu veröffentlicht.
