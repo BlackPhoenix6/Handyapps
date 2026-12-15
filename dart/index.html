@@ -19,10 +19,18 @@
   </div>
 </header>
 
-<div id="camwrap" class="cam hidden">
-  <video id="video" playsinline muted autoplay></video>
-  <canvas id="overlay"></canvas>
-  <div id="status" class="status"></div>
+<div id="camwrap" class="camcol hidden">
+  <div class="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div id="status" class="status"></div>
+  </div>
+  <div id="zoomRow" class="zoomrow hidden">
+    <button id="zoomOut" class="ghost" aria-label="Weniger zoomen">−</button>
+    <input type="range" id="zoom" aria-label="Zoom">
+    <button id="zoomIn" class="ghost" aria-label="Mehr zoomen">+</button>
+    <span id="zoomVal">1×</span>
+  </div>
 </div>
 
 <main>

@@ -14,7 +14,7 @@
   var soundOn = true, lastTip = null, thr = 35;
   var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true };
   var dragIdx = -1, nameCount = 2, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
-  var padCb = null, padMult = 1;
+  var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
   // ---------- Setup ----------
   function renderNames() {
@@ -36,6 +36,7 @@
     $('cal').classList.toggle('hidden', p !== 'cal');
     $('game').classList.toggle('hidden', p !== 'game');
     $('camwrap').classList.toggle('hidden', !stream || p === 'setup');
+    $('zoomRow').classList.toggle('hidden', !zoomCaps || p === 'setup');
     document.body.classList.toggle('nocam', !stream || p === 'setup');
     $('btnNew').classList.toggle('hidden', p === 'setup');
     $('btnRecal').classList.toggle('hidden', !(p === 'game' && stream));
@@ -61,6 +62,16 @@
     document.documentElement.style.setProperty('--ar', (vw / vh).toFixed(4));
     small.width = DW; small.height = DH;
     sctx = small.getContext('2d', { willReadFrequently: true });
+    track = stream.getVideoTracks()[0];
+    zoomCaps = null;
+    try {
+      var caps = track.getCapabilities ? track.getCapabilities() : null;
+      if (caps && caps.zoom && caps.zoom.max > caps.zoom.min) {
+        zoomCaps = caps.zoom;
+        var z = $('zoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1;
+        z.value = (track.getSettings && track.getSettings().zoom) || caps.zoom.min; showZoom();
+      }
+    } catch (e) { zoomCaps = null; }
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
   }
 
@@ -76,11 +87,33 @@
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem('dart.cal')); } catch (e) {}
     if (saved && saved.vw === vw && saved.vh === vh && saved.pts && saved.pts.length === 4) {
+      if (saved.zoom && zoomCaps) { try { await track.applyConstraints({ advanced: [{ zoom: saved.zoom }] }); $('zoom').value = saved.zoom; showZoom(); } catch (e) {} }
       calPts = saved.pts; applyCal(); startGame();
     } else { enterCal(); }
   };
   $('goManual').onclick = function () { startGame(); };
   $('btnRecal').onclick = function () { enterCal(); };
+
+  // ---------- Zoom (Kamera-Hardware-Zoom) ----------
+  function showZoom() { $('zoomVal').textContent = (+$('zoom').value).toFixed(1).replace(/\.0$/, '') + '×'; }
+  function setZoom(v, done) {
+    if (!zoomCaps || !track) return;
+    v = Math.min(zoomCaps.max, Math.max(zoomCaps.min, v));
+    $('zoom').value = v; showZoom();
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(function () {
+      track.applyConstraints({ advanced: [{ zoom: v }] }).catch(function () {});
+    }, 60);
+    if (done) {
+      // Bildausschnitt hat sich geändert: Scheibe neu einmessen
+      try { localStorage.removeItem('dart.cal'); } catch (e) {}
+      if (phase === 'game' || phase === 'cal') setTimeout(enterCal, 400);
+    }
+  }
+  $('zoom').addEventListener('input', function () { setZoom(+this.value, false); });
+  $('zoom').addEventListener('change', function () { setZoom(+this.value, true); });
+  $('zoomIn').onclick = function () { setZoom(+$('zoom').value + Math.max(0.5, (zoomCaps ? zoomCaps.max - zoomCaps.min : 1) / 10), true); };
+  $('zoomOut').onclick = function () { setZoom(+$('zoom').value - Math.max(0.5, (zoomCaps ? zoomCaps.max - zoomCaps.min : 1) / 10), true); };
 
   // ---------- Kalibrierung ----------
   function enterCal() {
@@ -129,7 +162,7 @@
   $('calReset').onclick = function () { calPts = []; H = null; Hinv = null; calAuto = false; autoTry = false; updateCalUi(); };
   $('calDone').onclick = function () {
     applyCal();
-    try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts })); } catch (e) {}
+    try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts, zoom: zoomCaps ? +$('zoom').value : null })); } catch (e) {}
     startGame();
   };
 
@@ -363,5 +396,5 @@
 
   show('setup');
   // Zum Testen von außen
-  window.__dart = { get state() { return { phase: phase, players: players, turn: turn, calPts: calPts, H: H }; } };
+  window.__dart = { setZoom: setZoom, get state() { return { phase: phase, players: players, turn: turn, calPts: calPts, H: H }; } };
 })();

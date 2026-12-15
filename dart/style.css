@@ -23,7 +23,12 @@ details{margin-top:12px}summary{color:var(--dim)}
 button.wide{width:100%;margin-top:8px}
 .hint{color:var(--dim);font-size:13px;margin:6px 0}
 .err{color:var(--red)}
-.cam{position:relative;width:min(100%,calc((100dvh - 48px) * var(--ar,1.78)));max-width:640px;margin:0 auto;background:#000}
+.camcol{width:min(100%,calc((100dvh - 96px) * var(--ar,1.78)));max-width:640px;margin:0 auto}
+.cam{position:relative;width:100%;background:#000}
+.zoomrow{display:flex;align-items:center;gap:8px;padding:4px 10px;background:var(--card)}
+.zoomrow input{flex:1;min-width:0}
+.zoomrow button{min-height:36px;width:40px;padding:0;font-size:20px}
+.zoomrow span{width:44px;text-align:right;color:var(--dim);font-size:14px}
 .cam video{display:block;width:100%;height:auto}
 .cam canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .status{position:absolute;left:8px;bottom:8px;right:8px;background:rgba(0,0,0,.6);padding:4px 10px;border-radius:8px;font-size:14px}
@@ -59,7 +64,7 @@ button.wide{width:100%;margin-top:8px}
   body{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100dvh}
   header{grid-column:1/-1;padding:4px 12px}
   header h1{font-size:17px}
-  .cam{grid-column:1;grid-row:2;align-self:start;margin:0;width:min(55vw,calc((100dvh - 48px) * var(--ar,1.78)))}
+  .camcol{grid-column:1;grid-row:2;align-self:start;margin:0;width:min(55vw,calc((100dvh - 96px) * var(--ar,1.78)))}
   main{grid-column:2;grid-row:2;overflow-y:auto;height:100%;padding-bottom:0}
   body.nocam main{grid-column:1/-1;max-width:none}
 }

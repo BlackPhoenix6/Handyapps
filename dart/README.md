@@ -15,6 +15,11 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
 
+## Zoom
+Unter dem Kamerabild gibt es eine Zoom-Leiste (Regler, − und +), sofern das Handy den Kamera-Zoom über den Browser anbietet.
+Nach dem Zoomen misst sich die Scheibe automatisch neu ein, weil sich der Bildausschnitt ändert.
+Ohne Zoom-Unterstützung erscheint die Leiste nicht – dann das Handy näher an die Scheibe stellen.
+
 ## Grenzen
 - Eine Kamera sieht nicht immer die Spitze genau. Bei Grenzwürfen kann es daneben liegen – daher die Korrektur per Tippen.
 - Gutes, gleichmäßiges Licht hilft. Schatten und Flackern stören (Empfindlichkeit unter „Erkennung“).
