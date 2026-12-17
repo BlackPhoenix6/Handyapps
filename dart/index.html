@@ -3,20 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#0b0e12">
 <title>Darts-Scoring</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7"/></symbol>
+  <symbol id="i-vol-off" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.6-5.9"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+</svg>
+
 <header>
-  <h1>🎯 Darts</h1>
+  <h1 class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#e5484d"/><circle cx="16" cy="16" r="10" fill="#f3f5f7"/><circle cx="16" cy="16" r="6" fill="#2fbf71"/><circle cx="16" cy="16" r="2.4" fill="#e5484d"/></svg>
+    Darts
+  </h1>
   <div class="hbtns">
-    <button id="btnStats" class="ghost" title="Statistik">📊</button>
-    <button id="btnSound" class="ghost" title="Ansage an/aus">🔊</button>
-    <button id="btnRecal" class="ghost hidden" title="Kamera neu kalibrieren">Kalibrieren</button>
-    <button id="btnNew" class="ghost hidden">Neu</button>
+    <button id="btnRecal" class="iconbtn hidden" aria-label="Kamera neu einmessen"><svg class="i"><use href="#i-aim"/></svg></button>
+    <button id="btnNew" class="pill hidden">Ende</button>
+    <button id="btnStats" class="iconbtn" aria-label="Statistik"><svg class="i"><use href="#i-chart"/></svg></button>
+    <button id="btnSound" class="iconbtn" aria-label="Ansage" aria-pressed="true"><svg class="i on"><use href="#i-vol"/></svg><svg class="i off"><use href="#i-vol-off"/></svg></button>
   </div>
 </header>
 
@@ -27,48 +50,58 @@
     <div id="status" class="status"></div>
   </div>
   <div id="zoomRow" class="zoomrow hidden">
-    <button id="zoomOut" class="ghost" aria-label="Weniger zoomen">−</button>
+    <button id="zoomOut" aria-label="Weniger zoomen">−</button>
     <input type="range" id="zoom" aria-label="Zoom">
-    <button id="zoomIn" class="ghost" aria-label="Mehr zoomen">+</button>
+    <button id="zoomIn" aria-label="Mehr zoomen">+</button>
     <span id="zoomVal">1×</span>
   </div>
 </div>
 
 <main>
-  <section id="setup" class="card">
-    <h2>Neues Spiel</h2>
-    <label>Spieler (antippen; die Reihenfolge ist die Wurfreihenfolge)</label>
-    <div id="plist" class="plist"></div>
-    <div class="row">
-      <input type="text" id="newName" maxlength="20" placeholder="Neuer Spieler">
-      <button id="addNew" class="ghost" style="flex:0 0 auto">+ Hinzufügen</button>
+  <section id="setup">
+    <div class="block">
+      <h2>Spieler</h2>
+      <div id="plist" class="plist"></div>
+      <div class="addrow">
+        <input type="text" id="newName" maxlength="20" placeholder="Neuer Spieler" autocomplete="off">
+        <button id="addNew" class="ghost"><svg class="i"><use href="#i-plus"/></svg>Hinzufügen</button>
+      </div>
     </div>
-    <label>Startpunkte
-      <select id="startScore"><option>301</option><option selected>501</option><option>701</option></select>
-    </label>
-    <label class="chk"><input type="checkbox" id="doubleOut" checked> Double-Out</label>
-    <details>
-      <summary>Erkennung</summary>
-      <label>Empfindlichkeit
-        <input type="range" id="sens" min="15" max="70" value="35">
+
+    <div class="block">
+      <h2>Spiel</h2>
+      <input type="hidden" id="startScore" value="501">
+      <div id="startSeg" class="segmented" role="group" aria-label="Startpunkte">
+        <button data-v="301" aria-pressed="false">301</button><button data-v="501" class="on" aria-pressed="true">501</button><button data-v="701" aria-pressed="false">701</button>
+      </div>
+      <label class="switch">
+        <span>Double-Out<small>Zum Beenden muss ein Doppelfeld getroffen werden</small></span>
+        <input type="checkbox" id="doubleOut" checked>
       </label>
-      <p class="hint">Niedrig = erkennt auch kleine Veränderungen, aber öfter Fehlalarme. Höher, wenn Schatten oder Flackern stören.</p>
-    </details>
+      <details>
+        <summary><svg class="i chev"><use href="#i-next"/></svg>Erkennung anpassen</summary>
+        <label>Empfindlichkeit
+          <input type="range" id="sens" min="15" max="70" value="35">
+        </label>
+        <p class="hint">Niedriger erkennt auch kleine Veränderungen, löst aber öfter fälschlich aus. Höher, wenn Schatten oder Flackern stören.</p>
+      </details>
+    </div>
+
     <p id="camError" class="err hidden"></p>
     <div class="actions">
-      <button id="goCam" class="primary wide">📷 Mit Kamera starten</button>
-      <button id="goManual" class="ghost wide">Ohne Kamera (manuell eintippen)</button>
+      <button id="goCam" class="primary wide"><svg class="i"><use href="#i-camera"/></svg>Mit Kamera starten</button>
+      <button id="goManual" class="ghost wide">Ohne Kamera, Würfe eintippen</button>
     </div>
   </section>
 
-  <section id="cal" class="card hidden">
+  <section id="cal" class="hidden block">
     <h2>Kamera einmessen</h2>
     <p id="calText"></p>
-    <p class="hint">Die App sucht die Scheibe selbst (die 20 sollte oben im Bild sein). Klappt das nicht: die Drahtkreuzungen außen am Doppelring antippen. Punkte lassen sich mit dem Finger verschieben. Die Kamera danach nicht mehr bewegen.</p>
+    <p class="hint">Die App sucht die Scheibe selbst, die 20 sollte oben im Bild stehen. Klappt das nicht, tippe die Drahtkreuzungen außen am Doppelring an. Punkte lassen sich mit dem Finger verschieben. Danach die Kamera nicht mehr bewegen.</p>
     <div class="actions">
       <div class="row">
-        <button id="calAuto" class="ghost">🔍 Neu suchen</button>
-        <button id="calRot" class="ghost">↻ Drehen</button>
+        <button id="calAuto" class="ghost"><svg class="i"><use href="#i-search"/></svg>Suchen</button>
+        <button id="calRot" class="ghost"><svg class="i"><use href="#i-rotate"/></svg>Drehen</button>
         <button id="calReset" class="ghost">Leeren</button>
       </div>
       <button id="calDone" class="primary wide" disabled>Fertig</button>
@@ -76,16 +109,16 @@
   </section>
 
   <section id="game" class="hidden">
-    <div id="board" class="players"></div>
-    <div class="card turn">
-      <div id="turnInfo" class="turninfo"></div>
-      <div id="chips" class="chips"></div>
-      <div id="turnMsg" class="turnmsg hidden"></div>
+    <div id="board" class="board"></div>
+    <div id="sr" class="sr-only" aria-live="polite"></div>
+    <div class="turn">
+      <div id="turnMsg" class="turnmsg hidden" role="status"></div>
+      <div id="chips" class="slots"></div>
       <div class="actions">
-        <div class="row">
-          <button id="btnUndo" class="ghost">↶ Zurück</button>
-          <button id="btnAdd" class="ghost">+ Wurf</button>
-          <button id="btnNext" class="primary">Weiter ▶</button>
+        <div class="dock">
+          <button id="btnUndo" aria-label="Zurück"><svg class="i"><use href="#i-undo"/></svg><span class="lbl">Zurück</span></button>
+          <button id="btnAdd" aria-label="Wurf eintragen"><svg class="i"><use href="#i-plus"/></svg><span class="lbl">Wurf</span></button>
+          <button id="btnNext" class="primary"><span id="nextLabel">Weiter</span><svg class="i"><use href="#i-next"/></svg></button>
         </div>
       </div>
     </div>
@@ -96,25 +129,25 @@
   <div class="sheet">
     <h3 id="padTitle">Wurf eintragen</h3>
     <div class="seg" id="padMult">
-      <button data-m="1" class="on">Einfach</button>
-      <button data-m="2">Doppel</button>
-      <button data-m="3">Dreifach</button>
+      <button data-m="1" class="on" aria-pressed="true">Einfach</button>
+      <button data-m="2" aria-pressed="false">Doppel</button>
+      <button data-m="3" aria-pressed="false">Dreifach</button>
     </div>
     <div id="padNums" class="nums"></div>
     <div class="row">
       <button data-q="25">25</button>
       <button data-q="50">Bull (50)</button>
-      <button data-q="0">Fehl</button>
+      <button data-q="0">Daneben</button>
     </div>
     <div class="row">
-      <button id="padDel" class="ghost">Wurf entfernen</button>
+      <button id="padDel" class="ghost danger"><svg class="i"><use href="#i-trash"/></svg>Wurf entfernen</button>
       <button id="padClose" class="ghost">Abbrechen</button>
     </div>
   </div>
 </div>
 
 <div id="stats" class="overlay hidden">
-  <div class="ovbar"><h2>📊 Statistik</h2><button id="statsClose" class="ghost">✕ Schließen</button></div>
+  <div class="ovbar"><h2>Statistik</h2><button id="statsClose" class="pill"><svg class="i"><use href="#i-close"/></svg>Schließen</button></div>
   <div id="statsBody"></div>
 </div>
 

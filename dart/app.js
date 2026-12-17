@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var C = window.DartCore;
+  var C = window.DartCore, SD = window.DartStats;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
@@ -13,6 +13,10 @@
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
   var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true };
+  var cs0 = getComputedStyle(document.documentElement);
+  function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
+  var COL = { green: cv('--green', '#2fbf71'), gold: cv('--gold', '#e8b94a'), red: cv('--red', '#e5484d') };
+  var NUMFONT = '800 %spx "Big Shoulders Display", system-ui, sans-serif';
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
@@ -46,6 +50,11 @@
   }
   $('addNew').onclick = addNewPlayer;
   $('newName').addEventListener('keydown', function (e) { if (e.key === 'Enter') addNewPlayer(); });
+  $('startSeg').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    $('startScore').value = b.getAttribute('data-v');
+    [].forEach.call($('startSeg').children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+  };
   function needPlayers() {
     if (!selected.length) {
       $('camError').textContent = 'Bitte mindestens einen Spieler auswählen oder hinzufügen.';
@@ -58,6 +67,7 @@
 
   function show(p) {
     phase = p;
+    var mainEl = document.querySelector('main'); if (mainEl) mainEl.scrollTop = 0;
     $('setup').classList.toggle('hidden', p !== 'setup');
     $('cal').classList.toggle('hidden', p !== 'cal');
     $('game').classList.toggle('hidden', p !== 'game');
@@ -181,7 +191,7 @@
     var n = calPts.length;
     $('calText').innerHTML = n < 4
       ? 'Punkt <b>' + (n + 1) + ' von 4</b>: Draht zwischen <b>' + C.CAL_NAMES[n] + '</b>'
-      : (calAuto ? '✅ Scheibe erkannt. Liegt das Raster genau auf der Scheibe und steht die <b>20 oben</b>? Dann <b>Fertig</b>. Sonst „↻ Drehen“ oder Punkte verschieben.'
+      : (calAuto ? 'Scheibe erkannt. Liegt das Raster genau auf der Scheibe und steht die <b>20 oben</b>? Dann <b>Fertig</b>. Sonst „Drehen“ oder Punkte verschieben.'
                  : 'Passt das Raster auf die Scheibe? Sonst Punkte verschieben.');
     $('calDone').disabled = n < 4;
     if (n === 4) { H = C.calibrate(calPts); Hinv = H ? C.invert(H) : null; }
@@ -221,7 +231,7 @@
     c.clearRect(0, 0, vw, vh);
     var lw = Math.max(2, vw / 400);
     if (Hinv && (phase === 'cal' || phase === 'game')) {
-      c.lineWidth = lw; c.strokeStyle = 'rgba(61,220,132,.85)';
+      c.lineWidth = lw; c.strokeStyle = COL.green + 'e0';
       [C.R.bullInner, C.R.bullOuter, C.R.tripleIn, C.R.tripleOut, C.R.doubleIn, C.R.doubleOut].forEach(function (r) {
         c.beginPath();
         for (var i = 0; i <= 96; i++) {
@@ -230,7 +240,7 @@
         }
         c.stroke();
       });
-      c.strokeStyle = 'rgba(61,220,132,.45)';
+      c.strokeStyle = COL.green + '70';
       for (var k = 0; k < 20; k++) {
         var a = C.polar(9 + 18 * k, C.R.bullOuter), b = C.polar(9 + 18 * k, C.R.doubleOut);
         var qa = C.apply(Hinv, a.x, a.y), qb = C.apply(Hinv, b.x, b.y);
@@ -238,22 +248,22 @@
       }
     }
     if (Hinv && phase === 'cal') {
-      c.font = 'bold ' + (vw / 36) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.9)';
+      c.font = NUMFONT.replace('%s', Math.round(vw / 30)); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.9)';
       C.SECTORS.forEach(function (n, i) { var pp = C.polar(i * 18, 135), qq = C.apply(Hinv, pp.x, pp.y); c.fillText(String(n), qq.x, qq.y); });
       c.textAlign = 'start';
     }
     if (phase === 'cal') {
-      c.font = (vw / 28) + 'px system-ui'; c.textBaseline = 'middle';
+      c.font = NUMFONT.replace('%s', Math.round(vw / 24)); c.textBaseline = 'middle';
       calPts.forEach(function (p, i) {
-        c.fillStyle = 'rgba(255,204,77,.9)'; c.strokeStyle = '#000'; c.lineWidth = lw;
+        c.fillStyle = COL.gold; c.strokeStyle = '#0b0e12'; c.lineWidth = lw;
         c.beginPath(); c.arc(p.x, p.y, vw / 70, 0, 7); c.fill(); c.stroke();
         c.fillStyle = '#fff'; c.fillText(String(i + 1), p.x + vw / 55, p.y - vw / 55);
       });
     }
     if (phase === 'game' && lastTip) {
-      c.strokeStyle = '#ff5d5d'; c.lineWidth = lw * 1.5;
+      c.strokeStyle = COL.gold; c.lineWidth = lw * 1.5;
       c.beginPath(); c.arc(lastTip.x, lastTip.y, vw / 60, 0, 7); c.stroke();
-      c.fillStyle = '#ff5d5d'; c.font = 'bold ' + (vw / 24) + 'px system-ui';
+      c.fillStyle = COL.gold; c.font = NUMFONT.replace('%s', Math.round(vw / 20));
       c.fillText(lastTip.label, lastTip.x + vw / 50, lastTip.y - vw / 50);
     }
   }
@@ -266,7 +276,7 @@
       .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, rem: cfg.start, darts: 0, pts: 0 }; });
     if (!players.length) { show('setup'); return; }
     gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
-    cur = 0; history = []; lastTip = null;
+    cur = 0; history = []; lastTip = null; lastBig = { id: null, val: null }; lastDarts = 0;
     turn = { start: cfg.start, darts: [] };
     det.rebase = true; det.prev = null; det.changed = false;
     show('game'); render();
@@ -291,36 +301,55 @@
 
   function ev() { return C.evaluateTurn(turn.start, turn.darts, cfg.dbl); }
 
+  var lastBig = { id: null, val: null }, lastDarts = 0;
+  function tween(el, from, to) {
+    if (from === to || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { el.textContent = to; return; }
+    var t0 = performance.now(), dur = Math.min(700, 260 + Math.abs(from - to) * 3);
+    (function step(t) {
+      var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  function avgOf(pl) { return pl.darts ? fmtAvg(pl.pts / pl.darts * 3) : '–'; }
+  function fmtAvg(v) { return v.toFixed(1).replace('.', ','); }
+  function slotClass(d) { return d.m === 0 ? 'miss' : d.n === 25 ? 'bull' : d.m === 3 ? 't3' : d.m === 2 ? 'd2' : ''; }
+
   function render() {
-    var e = ev(), p = players[cur];
-    $('board').innerHTML = players.map(function (pl, i) {
-      var shown = i === cur ? e.rem : pl.rem;
-      var avg = pl.darts ? (pl.pts / pl.darts * 3).toFixed(1) : '–';
-      return '<div class="pl' + (i === cur ? ' act' : '') + '"><div class="nm">' + esc(pl.name) + '</div>' +
-        '<div class="big">' + shown + '</div><div class="sm">Ø ' + avg + '</div></div>';
+    var e = ev(), p = players[cur], prev = lastBig;
+    var others = players.map(function (pl, i) {
+      return i === cur ? '' : '<div class="mini"><span class="mn">' + esc(pl.name) + '</span><b>' + pl.rem + '</b><span class="ma">Ø ' + avgOf(pl) + '</span></div>';
     }).join('');
-    $('turnInfo').textContent = p.name + ' ist dran' + (e.rem <= 170 && e.rem > 1 && !e.done ? ' · Rest ' + e.rem : '');
-    var chips = '';
+    var sub = e.done ? '<span class="cta">Pfeile ziehen, dann „Weiter“</span>' : 'Wurf ' + (turn.darts.length + 1) + ' von 3';
+    if (!e.done && cfg.dbl && SD.isDoubleChance(e.rem)) sub += '<b class="fin">Finish ' + (e.rem === 50 ? 'Bull' : 'D' + e.rem / 2) + '</b>';
+    var tsum = !turn.darts.length ? '' : e.bust ? '<span class="tsum bust">Überworfen</span>' : '<span class="tsum">−' + (turn.start - e.rem) + '</span>';
+    $('board').innerHTML = '<div class="hero"><div class="hero-top"><span class="pname">' + esc(p.name) + '</span><span class="avg">Ø ' + avgOf(p) + '</span></div>' +
+      '<div class="bigrow"><div class="bignum" id="bigRem">' + e.rem + '</div>' + tsum + '</div><div class="hero-sub">' + sub + '</div></div>' +
+      (others ? '<div class="others">' + others + '</div>' : '');
+    if (prev.id === p.id && prev.val != null && prev.val !== e.rem) tween($('bigRem'), prev.val, e.rem);
+    if (prev.id !== p.id || prev.val !== e.rem) $('sr').textContent = p.name + ', Rest ' + e.rem;
+    lastBig = { id: p.id, val: e.rem };
+
+    var chips = '', added = turn.darts.length > lastDarts ? turn.darts.length - 1 : -1;
     for (var i = 0; i < 3; i++) {
       var d = turn.darts[i];
-      chips += d ? '<div class="chip" data-i="' + i + '">' + d.pts + '<small>' + d.label + '</small></div>'
-                : '<div class="chip empty">–<small>Wurf ' + (i + 1) + '</small></div>';
+      chips += d ? '<div class="slot ' + slotClass(d) + (i === added ? ' pop' : '') + '" data-i="' + i + '" role="button" tabindex="0" aria-label="Wurf ' + (i + 1) + ': ' + d.label + ', korrigieren">' + d.label + '<small>' + d.pts + ' Punkte</small></div>'
+                : '<div class="slot empty">' + (i + 1) + '</div>';
     }
+    lastDarts = turn.darts.length;
     $('chips').innerHTML = chips;
     var m = $('turnMsg');
     m.className = 'turnmsg hidden';
     if (e.done) {
-      var total = turn.start - e.rem;
-      m.classList.remove('hidden');
-      if (e.won) { m.classList.add('win'); m.textContent = '🏆 ' + p.name + ' gewinnt!'; }
-      else if (e.bust) { m.classList.add('bust'); m.textContent = 'Überworfen – Runde zählt nicht. Pfeile ziehen.'; }
-      else m.textContent = total + ' Punkte – Pfeile ziehen, dann „Weiter“.';
+      if (e.won) { m.classList.remove('hidden'); m.classList.add('win'); m.textContent = p.name + ' gewinnt. Finish mit ' + turn.start + ' Punkten.'; }
+      else if (e.bust) { m.classList.remove('hidden'); m.classList.add('bust'); m.textContent = 'Überworfen: Diese Runde zählt nicht, der Rest bleibt bei ' + turn.start + '.'; }
     }
-    $('btnNext').textContent = e.won ? 'Neues Spiel' : 'Weiter ▶';
+    $('nextLabel').textContent = e.won ? 'Neues Spiel' : 'Weiter';
     $('btnAdd').disabled = e.done;
   }
+  $('chips').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('slot')) { e.preventDefault(); e.target.click(); } });
   $('chips').onclick = function (e) {
-    var el = e.target.closest('.chip'); if (!el || el.classList.contains('empty')) return;
+    var el = e.target.closest('.slot'); if (!el || el.classList.contains('empty')) return;
     var i = +el.getAttribute('data-i');
     openPad('Wurf ' + (i + 1) + ' korrigieren', function (d) {
       if (d === null) turn.darts.splice(i, 1); else turn.darts[i] = d;
@@ -374,7 +403,7 @@
   })();
   function openPad(title, cb, noDelete) {
     padCb = cb; padMult = 1; $('padTitle').textContent = title;
-    [].forEach.call($('padMult').children, function (b) { b.classList.toggle('on', b.getAttribute('data-m') === '1'); });
+    [].forEach.call($('padMult').children, function (b) { var on = b.getAttribute('data-m') === '1'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
     $('padDel').classList.toggle('hidden', !!noDelete);
     $('pad').classList.remove('hidden');
   }
@@ -382,7 +411,7 @@
   $('padMult').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
     padMult = +b.getAttribute('data-m');
-    [].forEach.call($('padMult').children, function (x) { x.classList.toggle('on', x === b); });
+    [].forEach.call($('padMult').children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
   };
   $('pad').onclick = function (e) {
     var b = e.target.closest('button'), cb = padCb; if (!b || !cb) return;
@@ -397,7 +426,6 @@
 
 
   // ---------- Statistik ----------
-  var SD = window.DartStats;
   function fmt(v, d) { return (+v).toFixed(d == null ? 1 : d).replace('.', ','); }
   function openStats(pid) {
     var list = store.players();
@@ -410,7 +438,8 @@
   $('btnStats').onclick = function () { openStats(null); };
   $('statsClose').onclick = function () { $('stats').classList.add('hidden'); };
 
-  function statCard(v, l, sub) { return '<div class="stat"><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>'; }
+  function ic(n) { return '<svg class="i"><use href="#i-' + n + '"/></svg>'; }
+  function statCard(v, l, sub, cls) { return '<div class="stat' + (cls ? ' ' + cls : '') + '"><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>'; }
   function barRow(name, count, total) {
     var pct = total ? count / total * 100 : 0;
     return '<div class="barrow"><span class="n">' + name + '</span><span class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></span><span class="p">' + fmt(pct, 0) + ' %</span></div>';
@@ -420,7 +449,7 @@
     var W = 300, Hh = 70, vals = trend.map(function (t) { return t.avg; }), mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
     if (mx - mn < 1) { mx += 1; mn -= 1; }
     var pts = vals.map(function (v, i) { return (i / (vals.length - 1) * (W - 8) + 4).toFixed(1) + ',' + (Hh - 6 - (v - mn) / (mx - mn) * (Hh - 12)).toFixed(1); });
-    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none"><polyline fill="none" stroke="#3ddc84" stroke-width="2.5" stroke-linejoin="round" points="' + pts.join(' ') + '"/></svg>' +
+    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="none"><polyline fill="none" style="stroke:var(--green)" stroke-width="2.5" stroke-linejoin="round" points="' + pts.join(' ') + '"/></svg>' +
       '<div class="hint">Ø 3-Dart pro Spiel (letzte ' + vals.length + ' Spiele): ' + fmt(vals[0]) + ' → ' + fmt(vals[vals.length - 1]) + '</div>';
   }
 
@@ -428,13 +457,13 @@
     var list = store.players(), body = $('statsBody');
     if (!list.length) { body.innerHTML = '<p class="hint">Noch keine Spieler. Lege auf dem Startbildschirm Spieler an und spiele ein Spiel, dann erscheinen hier die Statistiken.</p>'; return; }
     var games = store.games(), st = SD.computeStats(games, statsPid), pl = list.filter(function (p) { return p.id === statsPid; })[0];
-    var h = '<div class="plist">' + list.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '">' + esc(p.name) + '</button>'; }).join('') + '</div>';
+    var h = '<div class="plist">' + list.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '" aria-pressed="' + (p.id === statsPid) + '">' + (p.id === statsPid ? '<b>' + ic('check') + '</b>' : '') + esc(p.name) + '</button>'; }).join('') + '</div>';
     if (!st.darts) {
-      h += '<div class="card"><p>Für <b>' + esc(pl.name) + '</b> gibt es noch keine Würfe. Nach dem ersten Spiel siehst du hier Durchschnitt, Checkout-Quote, 180er und deine Heatmap.</p></div>';
+      h += '<div class="panel"><p>Für <b>' + esc(pl.name) + '</b> gibt es noch keine Würfe. Nach dem ersten Spiel siehst du hier Durchschnitt, Checkout-Quote, 180er und deine Heatmap.</p></div>';
     } else {
       h += '<div class="sec">Überblick</div><div class="grid2">' +
+        statCard(fmt(st.avg3), 'Ø 3-Dart', 'First 9: ' + fmt(st.first9), 'wide2') +
         statCard(st.games, 'Spiele', 'gewonnen: ' + st.wins + ' (' + fmt(st.winPct, 0) + ' %)') +
-        statCard(fmt(st.avg3), 'Ø 3-Dart', 'First 9: ' + fmt(st.first9)) +
         statCard(st.highTurn, 'Höchste Aufnahme', '') +
         statCard(st.c180, '180er', '140+: ' + st.c140 + ' · 100+: ' + st.c100 + ' · 60+: ' + st.c60) +
         statCard(st.highFinish || '–', 'Höchstes Finish', st.avgFinish ? 'Ø Finish: ' + fmt(st.avgFinish, 0) : '') +
@@ -443,24 +472,24 @@
         statCard(fmt(st.t20Pct, 1) + ' %', 'Triple-20-Quote', st.t20 + ' von ' + st.darts + ' Darts') +
         '</div>';
       var d = st.dist, tot = st.darts;
-      h += '<div class="sec">Trefferverteilung (' + tot + ' Darts)</div><div class="card">' +
+      h += '<div class="sec">Trefferverteilung (' + tot + ' Darts)</div><div class="panel">' +
         barRow('Single', d.single, tot) + barRow('Double', d.double, tot) + barRow('Triple', d.triple, tot) +
         barRow('Bull 25', d.bull25, tot) + barRow('Bullseye', d.bull50, tot) + barRow('Daneben', d.miss, tot) + '</div>';
-      h += '<div class="sec">Meistgetroffene Felder</div><div class="card">' +
+      h += '<div class="sec">Meistgetroffene Felder</div><div class="panel">' +
         st.favs.map(function (f) { return barRow(f.n === 25 ? 'Bull' : String(f.n), f.count, tot); }).join('') + '</div>';
-      h += '<div class="sec">Verlauf</div><div class="card">' + sparkline(st.trend) + '</div>';
+      h += '<div class="sec">Verlauf</div><div class="panel">' + sparkline(st.trend) + '</div>';
       h += '<div class="sec">Heatmap – wohin wirfst du?</div><div class="heatwrap"><div class="heatctl">' +
         '<select id="heatRange"><option value="0"' + (heatRange === 0 ? ' selected' : '') + '>Alle Würfe</option><option value="10"' + (heatRange === 10 ? ' selected' : '') + '>Letzte 10 Spiele</option><option value="3"' + (heatRange === 3 ? ' selected' : '') + '>Letzte 3 Spiele</option></select>' +
         '<label><input type="checkbox" id="heatDots"' + (heatDots ? ' checked' : '') + '> Einzelwürfe</label></div>' +
         '<canvas id="heat" width="420" height="420"></canvas><div class="legend"></div><div id="heatInfo" class="hint"></div></div>';
     }
     if (list.length > 1) {
-      h += '<div class="sec">Spielervergleich</div><div class="card"><table class="cmp"><tr><th>Spieler</th><th>Sp.</th><th>Siege</th><th>Ø</th><th>180</th><th>Finish</th></tr>' +
+      h += '<div class="sec">Spielervergleich</div><div class="panel"><table class="cmp"><tr><th>Spieler</th><th>Sp.</th><th>Siege</th><th>Ø</th><th>180</th><th>Finish</th></tr>' +
         list.map(function (p) { var q = SD.computeStats(games, p.id); return '<tr><td>' + esc(p.name) + '</td><td>' + q.games + '</td><td>' + q.wins + '</td><td>' + (q.darts ? fmt(q.avg3) : '–') + '</td><td>' + q.c180 + '</td><td>' + (q.highFinish || '–') + '</td></tr>'; }).join('') + '</table></div>';
     }
-    h += '<div class="sec">Daten</div><div class="card"><div class="row"><button id="exportBtn" class="ghost">⬇ Sichern</button><button id="importBtn" class="ghost">⬆ Einspielen</button></div>' +
+    h += '<div class="sec">Daten</div><div class="panel"><div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
-      '<div class="row"><button id="renameBtn" class="ghost">✎ Umbenennen</button><button id="delBtn" class="ghost danger">🗑 ' + esc(pl.name) + ' löschen</button></div>' +
+      '<div class="row"><button id="renameBtn" class="ghost">' + ic('edit') + 'Umbenennen</button><button id="delBtn" class="ghost danger">' + ic('trash') + esc(pl.name) + ' löschen</button></div>' +
       '<p class="hint">Alles liegt nur in diesem Browser. Mit „Sichern“ erzeugst du eine Datei als Backup, z. B. vor einem Handywechsel.</p></div>';
     body.innerHTML = h;
     if (st.darts) drawHeat(st);
@@ -489,7 +518,7 @@
     }
     c.fillStyle = '#206b3d'; c.beginPath(); c.arc(cx, cy, R.bullOuter * k, 0, 7); c.fill();
     c.fillStyle = '#7a2424'; c.beginPath(); c.arc(cx, cy, R.bullInner * k, 0, 7); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.75)'; c.font = 'bold ' + Math.round(size / 28) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(255,255,255,.75)'; c.font = NUMFONT.replace('%s', Math.round(size / 22)); c.textAlign = 'center'; c.textBaseline = 'middle';
     C.SECTORS.forEach(function (n, j) { var p = C.polar(j * 18, 183); c.fillText(String(n), cx + p.x * k, cy + p.y * k); });
   }
   function drawHeat(st) {
@@ -530,7 +559,7 @@
   $('statsBody').addEventListener('click', function (e) {
     var chip = e.target.closest('[data-pid]');
     if (chip) { statsPid = chip.getAttribute('data-pid'); return renderStats(); }
-    var id = e.target.id;
+    var btn = e.target.closest('button'), id = btn ? btn.id : e.target.id;
     if (id === 'exportBtn') {
       var blob = new Blob([JSON.stringify(store.exportAll())], { type: 'application/json' }), a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'darts-backup-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -570,7 +599,7 @@
       var u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; speechSynthesis.speak(u);
     } catch (e) {}
   }
-  $('btnSound').onclick = function () { soundOn = !soundOn; this.textContent = soundOn ? '🔊' : '🔇'; };
+  $('btnSound').onclick = function () { soundOn = !soundOn; this.classList.toggle('muted', !soundOn); this.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); };
 
   // ---------- Erkennung ----------
   function grab() {
