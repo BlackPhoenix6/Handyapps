@@ -64,3 +64,25 @@ for (const [name, proj, rot, light] of cases) {
   console.log(name.padEnd(14), 'max. Punktfehler', errs.reduce((m, v) => Math.max(m, v), 0).toFixed(1) + 'px', '| Wertung richtig', (100 * ok / tot).toFixed(0) + '%', '|', ms + 'ms');
   if (Math.max(...errs) > 12) { console.log('  -> zu ungenau'); process.exitCode = 1; }
 }
+
+// --- Kamera nach dem Einmessen bewegt ---
+{
+  const base = render(camera(25, 750, 700), 0, 1), f = C.findBoard(base.data, W, H);
+  const s0 = C.boardFit(base.data, W, H, f.points);
+  const shifted = (dx, dy) => { const cam = camera(25, 750, 700, 0); return render((x, y) => { const q = cam(x, y); return { x: q.x + dx, y: q.y + dy }; }, 0, 1); };
+  const ratio = im => C.boardFit(im.data, W, H, f.points) / s0;
+  assert(ratio(base) > 0.99, 'unverändert = volle Passung');
+  assert(ratio(shifted(2, 0)) >= 0.85, '2 px Verschiebung ist noch ok');
+  assert(ratio(shifted(4, 2)) < 0.85, 'ab ca. 4 px wird die Bewegung erkannt');
+  assert(ratio(shifted(10, 5)) < 0.5, 'größere Verschiebung klar erkannt');
+  for (const [dx, dy] of [[6, 3], [10, 5], [20, 10], [-15, 8]]) {
+    const im = shifted(dx, dy), a = C.alignBoard(im.data, W, H, f.points);
+    const err = Math.max(...a.points.map((p, i) => Math.hypot(p.x - im.truth[i].x, p.y - im.truth[i].y)));
+    assert(err < 5 && a.score / s0 > 0.9, `Nachführen bei ${dx},${dy}: Fehler ${err.toFixed(1)}px`);
+  }
+  // Hand über der Scheibe: Passung sinkt, aber das Raster bleibt, wo es ist
+  const hand = base.data.slice(); for (let y = 100; y < 260; y++) for (let x = 200; x < 360; x++) { const o = 4 * (y * W + x); hand[o] = 190; hand[o + 1] = 150; hand[o + 2] = 130; }
+  const ah = C.alignBoard(hand, W, H, f.points);
+  assert(Math.max(...ah.points.map((p, i) => Math.hypot(p.x - f.points[i].x, p.y - f.points[i].y))) < 3, 'Hand: Raster bleibt stehen');
+  console.log('Kamerabewegung: Erkennung und Nachführen ok');
+}

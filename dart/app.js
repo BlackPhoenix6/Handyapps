@@ -17,6 +17,7 @@
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
   var COL = { green: cv('--green', '#2fbf71'), gold: cv('--gold', '#e8b94a'), red: cv('--red', '#e5484d') };
   var NUMFONT = '800 %spx "Big Shoulders Display", system-ui, sans-serif';
+  var align = { ref: null, bad: 0, next: 0, lost: false, up: false };
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
@@ -126,7 +127,7 @@
     try { saved = JSON.parse(localStorage.getItem('dart.cal')); } catch (e) {}
     if (saved && saved.vw === vw && saved.vh === vh && saved.pts && saved.pts.length === 4) {
       if (saved.zoom && zoomCaps) { try { await track.applyConstraints({ advanced: [{ zoom: saved.zoom }] }); $('zoom').value = saved.zoom; showZoom(); } catch (e) {} }
-      calPts = saved.pts; applyCal(); startGame();
+      calPts = saved.pts; applyCal(); align.ref = typeof saved.score === 'number' ? saved.score : null; align.up = !!saved.up; startGame();
     } else { enterCal(); }
   };
   $('goManual').onclick = function () { $('camError').classList.add('hidden'); if (needPlayers()) startGame(); };
@@ -200,7 +201,8 @@
   $('calReset').onclick = function () { calPts = []; H = null; Hinv = null; calAuto = false; autoTry = false; updateCalUi(); };
   $('calDone').onclick = function () {
     applyCal();
-    try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts, zoom: zoomCaps ? +$('zoom').value : null })); } catch (e) {}
+    align.up = calAuto && rotSteps === 0; refScore();
+    try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts, zoom: zoomCaps ? +$('zoom').value : null, score: align.ref, up: calAuto && rotSteps === 0 })); } catch (e) {}
     startGame();
   };
 
@@ -276,6 +278,7 @@
       .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, rem: cfg.start, darts: 0, pts: 0 }; });
     if (!players.length) { show('setup'); return; }
     gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
+    align.bad = 0; align.lost = false; align.next = 0; clearWarn();
     cur = 0; history = []; lastTip = null; lastBig = { id: null, val: null }; lastDarts = 0;
     turn = { start: cfg.start, darts: [] };
     det.rebase = true; det.prev = null; det.changed = false;
@@ -608,6 +611,38 @@
     for (var i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
     return g;
   }
+  // ----- Kamera bewegt? -----
+  function ptsDet() { return calPts.map(function (p) { return { x: p.x / K, y: p.y / K }; }); }
+  function refScore() { try { align.ref = C.boardFit(grabRGBA(), DW, DH, ptsDet()); } catch (e) { align.ref = null; } }
+  function saveCal() { try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts, zoom: zoomCaps ? +$('zoom').value : null, score: align.ref, up: align.up })); } catch (e) {} }
+  function warn(text, bad) { $('camWarnText').textContent = text; $('camWarn').classList.toggle('bad', !!bad); $('camWarn').classList.remove('hidden'); }
+  function clearWarn() { $('camWarn').classList.add('hidden'); }
+  $('camWarnBtn').onclick = function () { clearWarn(); align.lost = false; enterCal(); };
+  function maxMove(a, b) { var m = 0; for (var i = 0; i < a.length; i++) m = Math.max(m, Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y)); return m; }
+  function adopt(pts, score) {
+    calPts = pts.map(function (p) { return { x: p.x * K, y: p.y * K }; });
+    applyCal(); align.ref = score; align.bad = 0; align.lost = false; saveCal();
+    det.rebase = true; det.changed = false; lastTip = null; drawOverlay();
+  }
+  // Wird im Ruhezustand regelmäßig aufgerufen: passt das Raster noch zur Scheibe?
+  function checkAlign(now) {
+    if (now < align.next) return;
+    align.next = now + 2500;
+    var data = grabRGBA(), old = ptsDet(), s = C.boardFit(data, DW, DH, old);
+    if (align.ref == null) { align.ref = s; saveCal(); return; }
+    if (s >= align.ref * 0.85) { align.bad = 0; if (align.lost) { align.lost = false; clearWarn(); setStatus('Bereit – wirf!'); } return; }
+    if (++align.bad < 2) return;                          // erst bei zwei Messungen hintereinander
+    var a = C.alignBoard(data, DW, DH, old);
+    if (maxMove(a.points, old) < 2.5) { return; }          // Raster blieb stehen: Hand oder Schatten, keine Bewegung
+    if (a.score >= align.ref * 0.8) { adopt(a.points, Math.max(a.score, align.ref * 0.9)); setStatus('Kamera war bewegt – neu eingemessen'); clearWarn(); return; }
+    if (align.up) {                                        // große Bewegung: Scheibe komplett neu suchen
+      var f = C.findBoard(data, DW, DH);
+      if (f.ok) { var b = C.alignBoard(data, DW, DH, f.points); if (b.score >= align.ref * 0.8) { adopt(b.points, b.score); setStatus('Kamera war bewegt – Scheibe neu erkannt'); clearWarn(); return; } }
+    }
+    align.lost = true;
+    warn('Kamera wurde bewegt, die Scheibe liegt nicht mehr im Raster. Würfe werden nicht erkannt.', true);
+  }
+
   function tick() {
     if (!stream || phase !== 'game' || !mask || !sctx || $('video').readyState < 2) return;
     var now = performance.now(), frame = grab();
@@ -621,7 +656,8 @@
       else setStatus('Warte auf ruhiges Bild…');
       return;
     }
-    if (ev().done || !det.changed || still < 600) return;
+    if (still > 1200 && !moving) checkAlign(now);
+    if (align.lost || ev().done || !det.changed || still < 600) return;
     det.changed = false;
     var r = C.detectDart(frame, det.baseline, mask, DW, DH, { thr: thr });
     if (r.status === 'hand') { setStatus('Hand oder großes Objekt im Bild – ignoriert'); return; }

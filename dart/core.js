@@ -340,6 +340,23 @@
     return { points: pts, score: best / PATTERN.length };
   }
 
+  function classifyAll(data, w, h) {
+    var n = w * h, cls = new Uint8Array(n);
+    for (var i = 0; i < n; i++) cls[i] = classifyRG(data[4 * i], data[4 * i + 1], data[4 * i + 2]);
+    return cls;
+  }
+  // Wie gut passt das Raster (4 Kalibrierpunkte im Erkennungsbild) zum Farbmuster der Scheibe? (ca. 0..1)
+  function boardFit(data, w, h, pts) {
+    var cls = classifyAll(data, w, h);
+    return patternScore(pts, { R: blurMap(cls, w, h, 1, 2), G: blurMap(cls, w, h, 2, 2) }, w, h) / PATTERN.length;
+  }
+  // Raster nach einer Verschiebung der Kamera nachführen. Rückgabe: {points, score} (score wie boardFit)
+  function alignBoard(data, w, h, pts) {
+    var cls = classifyAll(data, w, h), rf = refinePoints(pts, cls, w, h);
+    var sc = patternScore(rf.points, { R: blurMap(cls, w, h, 1, 2), G: blurMap(cls, w, h, 2, 2) }, w, h) / PATTERN.length;
+    return { points: rf.points, score: sc };
+  }
+
   // Scheibe in einem RGBA-Bild suchen. Rückgabe: {ok, points[4], reason}
   function findBoard(data, w, h, opts) {
     var n = w * h, i, x, y, cls = new Uint8Array(n), nz = 0;
@@ -426,7 +443,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, findBoard: findBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart
+    buildMask: buildMask, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;

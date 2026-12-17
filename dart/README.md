@@ -15,6 +15,13 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
 
+## Kamera bewegt?
+Die App prüft im Ruhezustand alle paar Sekunden, ob das Raster noch zum Farbmuster der Scheibe passt (auch gleich beim Start mit gespeicherter Einmessung).
+- Kleine bis mittlere Verschiebung (ab ca. 3 px): Raster wird automatisch nachgeführt, Würfe in der Statistik bleiben richtig.
+- Große Verschiebung: Die Scheibe wird neu gesucht (nur wenn beim Einmessen die 20 automatisch oben erkannt wurde).
+- Klappt das nicht: Warnung „Kamera wurde bewegt“ mit Knopf **Einmessen**; bis dahin werden keine Würfe erkannt (Eintippen geht weiter).
+- Eine Hand oder ein Schatten über der Scheibe löst keine Neu-Einmessung aus.
+
 ## Spieler & Statistik
 - Spieler legst du auf dem Startbildschirm an und tippst sie in Wurfreihenfolge an. Sie bleiben im Browser gespeichert.
 - 📊 oben rechts öffnet die Statistik: Spiele/Siege, Ø 3-Dart, First 9, höchste Aufnahme, 180er/140+/100+/60+,
