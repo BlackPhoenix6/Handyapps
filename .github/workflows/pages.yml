@@ -12,12 +12,15 @@ permissions:
   pages: write
   id-token: write
 
+# Je Branch eine eigene Warteschlange, damit ein Lauf auf einem Arbeits-Branch keine Veröffentlichung abbricht
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   deploy:
+    # Veröffentlicht wird nur vom Hauptbranch; Arbeits-Branches kommen über auto-merge.yml dorthin
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     environment:
       name: github-pages
