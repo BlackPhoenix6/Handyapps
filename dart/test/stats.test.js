@@ -103,4 +103,45 @@ assert.strictEqual(st.games().length, 0);
   seed.forEach(r => { assert(r.wins <= r.games && r.legsWon <= r.legs, r.name); });
 }
 
+// Erweiterte Kennzahlen
+{
+  const st9 = S.createStore(mem()), pa = st9.addPlayer('Anna'), pb = st9.addPlayer('Ben');
+  st9.upsertGame({ id: 'x1', ts: 1000, start: 101, dbl: true, pl: [pa.id, pb.id], done: true, w: pa.id, turns: [
+    T(pa.id, 101, [[3, 20, 0, -103], [0, 0, null, null], [1, 20, 5, -130]]),
+    T(pb.id, 101, [[1, 1, 3, -120], [1, 1, 4, -110], [1, 1, 5, -100]]),
+    T(pa.id, 21, [[1, 1, 2, -120], [2, 10, 60, 150]]),
+  ] });
+  const sa = S.computeStats(st9.games(), pa.id), a = pa;
+  assert.strictEqual(sa.turns, 2);
+  assert.strictEqual(sa.busts, 0);
+  assert.deepStrictEqual(sa.hist, [0, 1, 0, 0, 1, 0, 0], 'Aufnahmen 21 und 80');
+  assert.strictEqual(sa.hist.reduce((x, y) => x + y, 0), sa.turns);
+  assert.deepStrictEqual(sa.num[20], { s: 1, d: 0, t: 1 });
+  assert.deepStrictEqual(sa.num[10], { s: 0, d: 1, t: 0 });
+  assert.strictEqual(sa.pos[0].n, 2); assert.strictEqual(sa.pos[2].n, 1);
+  assert.strictEqual(sa.pos[0].p, 60 + 1);                              // erster Pfeil: T20 und S1
+  // Doppelversuche je Feld: Rest 20 -> D10 getroffen
+  assert.deepStrictEqual(sa.dblBy[10], { a: 1, h: 1 });
+  assert.strictEqual(sa.trend[0].win, true);
+  assert.deepStrictEqual(sa.form, [true]);
+  assert(Math.abs(sa.triPct - 1 / 5 * 100) < 1e-9);
+  // Heatmap nach Pfeilnummer
+  const h1 = S.heatPoints(sa, 0, 1), h3 = S.heatPoints(sa, 0, 3);
+  assert.strictEqual(h1.length + S.heatPoints(sa, 0, 2).length + h3.length, S.heatPoints(sa, 0, 0).length);
+  assert(h1.every(p => p.i === 1) && h3.every(p => p.i === 3));
+  // Zeitraum
+  const now = new Date(2026, 5, 15, 14, 0, 0).getTime(), day = 864e5;
+  const gs = [{ ts: now - 40 * day }, { ts: now - 10 * day }, { ts: now - 2 * day }, { ts: now - 3600e3 }];
+  assert.strictEqual(S.filterGames(gs, 'all', now).length, 4);
+  assert.strictEqual(S.filterGames(gs, '30', now).length, 3);
+  assert.strictEqual(S.filterGames(gs, '7', now).length, 2);
+  assert.strictEqual(S.filterGames(gs, 'today', now).length, 1);
+  // Vergleich mit Altdaten
+  const m = S.metrics(S.computeStats([], a.id), { games: 5, wins: 2, avg: 27.5, dbl: 4, tri: 6, c60: 3, c180: 1, max: 100, maxCo: 40 });
+  assert.strictEqual(m.games, 5); assert.strictEqual(m.avg, 27.5); assert.strictEqual(m.winPct, 40);
+  assert.strictEqual(m.c60, 3); assert.strictEqual(m.highFinish, 40);
+  const m0 = S.metrics(S.computeStats([], a.id), null);
+  assert.strictEqual(m0.avg, null); assert.strictEqual(m0.winPct, null);
+}
+
 console.log('Statistik-Tests bestanden');

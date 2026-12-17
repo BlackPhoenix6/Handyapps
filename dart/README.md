@@ -15,6 +15,17 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
 
+## Statistik im Überblick
+Oben wählst du den Spieler und den Zeitraum (Alle, 30 Tage, 7 Tage, Heute). Darunter gibt es sechs Reiter, die Leiste bleibt beim Scrollen stehen:
+- **Überblick:** Ø 3-Dart, Form der letzten 5 Spiele, Siege, höchste Aufnahme, 180er, Finish, Doppel- und Triple-Quote, überworfene Aufnahmen.
+- **Verlauf:** Ø pro Spiel und Doppelquote pro Spiel als Linie, dazu wie oft du in welcher Punktegruppe pro Aufnahme gelandet bist.
+- **Treffer:** Verteilung Single/Double/Triple, Treffer je Feld (1 bis 20 und Bull), Doppelquote je Feld, Punkte pro 1./2./3. Pfeil, meistgetroffene Felder.
+- **Heatmap:** Hitzekarte der Würfe (alle Pfeile oder nur der 1., 2. oder 3.) und eine Scheibe, die jedes Feld nach Trefferzahl einfärbt.
+- **Vergleich:** Rangliste aller Spieler nach einer wählbaren Kennzahl, darunter eine Tabelle.
+- **Mehr:** letzte Spiele mit Löschen, Sicherung, Umbenennen.
+
+Tippe oder fahre auf einen Punkt, eine Säule oder ein Feld, dann erscheint der genaue Wert. Unter jedem Diagramm gibt es „Werte als Tabelle“. Die Diagramme sind reines SVG ohne fremde Bibliothek (`charts.js`).
+
 ## Daten aus der alten App
 Beim allerersten Start legt die App die 9 Spieler der alten Darts-App an (Zoe, Ilja, Levi, Felix, Birgit, Arthur, Jonah, Sasha, Renate) und hängt ihre Summen an: Spiele, Siege, Legs, Ø, First 9, 60+/100+/140+/180, höchstes Finish, Checkout-, Doppel- und Triple-Quote. Sie stehen in der Statistik im Block „Aus der alten App“ und zählen im Spielervergleich bei Spielen, Siegen, 180ern und Finish mit.
 

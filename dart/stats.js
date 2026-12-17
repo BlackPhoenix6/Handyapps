@@ -97,19 +97,28 @@
       highTurn: 0, c180: 0, c140: 0, c100: 0, c60: 0, highFinish: 0, avgFinish: 0, bestLeg: 0,
       dblAttempts: 0, dblHits: 0, dblPct: 0,
       dist: { miss: 0, single: 0, double: 0, triple: 0, bull25: 0, bull50: 0 },
-      fields: {}, favs: [], trend: [], heatGames: [], t20: 0, t20Pct: 0
+      fields: {}, favs: [], trend: [], heatGames: [], t20: 0, t20Pct: 0,
+      turns: 0, busts: 0, hist: [0, 0, 0, 0, 0, 0, 0],          // Aufnahmen nach Punkten: 0-19, 20-39, 40-59, 60-79, 80-99, 100-139, 140+
+      pos: [{ p: 0, n: 0 }, { p: 0, n: 0 }, { p: 0, n: 0 }],     // Punkte und Darts je Pfeil 1/2/3 einer Aufnahme
+      num: {}, dblBy: {}, triPct: 0, form: []                     // Treffer je Zahl {s,d,t}, Doppel je Feld {a,h}, letzte Spiele (true = Sieg)
     };
     var p9 = 0, d9 = 0, finishes = [], bestLeg = Infinity;
     games.forEach(function (g) {
       var mine = g.turns.filter(function (t) { return t.p === pid; });
       if (!mine.length) return;
       if (g.done) { s.games++; if (g.w === pid) s.wins++; }
-      var gp = 0, gd = 0, heat = [];
+      var gp = 0, gd = 0, heat = [], da0 = s.dblAttempts, dh0 = s.dblHits;
       mine.forEach(function (t, ti) {
         var total = 0, rem = t.s;
-        t.d.forEach(function (d) {
+        t.d.forEach(function (d, di) {
           var m = d[0], n = d[1], pt = pts(m, n);
-          if (g.dbl && isDoubleChance(rem)) { s.dblAttempts++; if (rem - pt === 0 && m === 2) s.dblHits++; }
+          if (g.dbl && isDoubleChance(rem)) {
+            var hit = rem - pt === 0 && m === 2, dk = rem === 50 ? 25 : rem / 2, db = s.dblBy[dk] || (s.dblBy[dk] = { a: 0, h: 0 });
+            s.dblAttempts++; db.a++;
+            if (hit) { s.dblHits++; db.h++; }
+          }
+          if (di < 3) { s.pos[di].n++; if (!t.b) s.pos[di].p += pt; }
+          if (m && n) { var nm = s.num[n] || (s.num[n] = { s: 0, d: 0, t: 0 }); if (m === 1) nm.s++; else if (m === 2 || n === 25) nm.d++; else nm.t++; }
           var nr = rem - pt;
           if (nr >= 0 && !(g.dbl && nr === 1)) rem = nr;
           if (!m || !n) s.dist.miss++;
@@ -117,12 +126,13 @@
           else if (m === 1) s.dist.single++; else if (m === 2) s.dist.double++; else s.dist.triple++;
           if (n) s.fields[n] = (s.fields[n] || 0) + 1;
           if (m === 3 && n === 20) s.t20++;
-          if (d[2] != null && d[3] != null) heat.push({ x: d[2], y: d[3] });
+          if (d[2] != null && d[3] != null) heat.push({ x: d[2], y: d[3], i: di + 1 });
           total += pt;
         });
         var scored = t.b ? 0 : total;
         gp += scored; gd += t.d.length;
-        s.points += scored; s.darts += t.d.length;
+        s.points += scored; s.darts += t.d.length; s.turns++; if (t.b) s.busts++;
+        s.hist[scored < 20 ? 0 : scored < 40 ? 1 : scored < 60 ? 2 : scored < 80 ? 3 : scored < 100 ? 4 : scored < 140 ? 5 : 6]++;
         if (scored > s.highTurn) s.highTurn = scored;
         if (scored === 180) s.c180++;
         if (scored >= 140) s.c140++;
@@ -136,7 +146,8 @@
         if (last.s > s.highFinish) s.highFinish = last.s;
         if (gd < bestLeg) bestLeg = gd;
       }
-      if (gd) s.trend.push({ ts: g.ts, avg: gp / gd * 3 });
+      if (g.done) { s.form.push(g.w === pid); }
+      if (gd) s.trend.push({ ts: g.ts, avg: gp / gd * 3, a: s.dblAttempts - da0, h: s.dblHits - dh0, win: !!(g.done && g.w === pid) });
       s.heatGames.push({ ts: g.ts, pts: heat });
     });
     s.avg3 = s.darts ? s.points / s.darts * 3 : 0;
@@ -146,19 +157,47 @@
     s.bestLeg = bestLeg === Infinity ? 0 : bestLeg;
     s.dblPct = s.dblAttempts ? s.dblHits / s.dblAttempts * 100 : 0;
     s.t20Pct = s.darts ? s.t20 / s.darts * 100 : 0;
+    s.triPct = s.darts ? s.dist.triple / s.darts * 100 : 0;
+    s.form = s.form.slice(-5);
     s.favs = Object.keys(s.fields).map(function (k) { return { n: +k, count: s.fields[k] }; })
       .sort(function (a, b) { return b.count - a.count || a.n - b.n; }).slice(0, 5);
     s.trend = s.trend.slice(-30);
     return s;
   }
 
-  // Würfe mit Position (für die Heatmap); lastN = nur die letzten N Spiele (0 = alle)
-  function heatPoints(stats, lastN) {
+  // Würfe mit Position (für die Heatmap); lastN = nur die letzten N Spiele (0 = alle); pos = nur Pfeil 1, 2 oder 3 (0 = alle)
+  function heatPoints(stats, lastN, pos) {
     var g = stats.heatGames;
     if (lastN > 0) g = g.slice(-lastN);
     var out = [];
     g.forEach(function (x) { out = out.concat(x.pts); });
+    if (pos > 0) out = out.filter(function (p) { return p.i === pos; });
     return out;
+  }
+
+  // Zeitraum-Filter für die Statistik: 'all' | '30' | '7' | 'today'
+  function filterGames(games, period, now) {
+    now = now || Date.now();
+    var from = 0;
+    if (period === 'today') { var d = new Date(now); d.setHours(0, 0, 0, 0); from = d.getTime(); }
+    else if (period === '7') from = now - 7 * 864e5;
+    else if (period === '30') from = now - 30 * 864e5;
+    return from ? games.filter(function (g) { return g.ts >= from; }) : games;
+  }
+
+  // Kennzahlen für den Spielervergleich: neue Spiele plus (falls übergeben) die Summen der alten App.
+  // Zähler und Höchstwerte werden zusammengelegt; Durchschnitte und Quoten stammen aus den neuen Spielen, sonst aus der alten App.
+  function metrics(st, lg) {
+    lg = lg || {};
+    var games = st.games + (lg.games || 0), wins = st.wins + (lg.wins || 0);
+    return {
+      games: games, wins: wins, winPct: games ? wins / games * 100 : null,
+      avg: st.darts ? st.avg3 : (lg.avg || null),
+      dblPct: st.dblAttempts ? st.dblPct : (lg.dbl != null ? lg.dbl : null),
+      triPct: st.darts ? st.triPct : (lg.tri != null ? lg.tri : null),
+      c60: st.c60 + (lg.c60 || 0), c180: st.c180 + (lg.c180 || 0),
+      highTurn: Math.max(st.highTurn, lg.max || 0), highFinish: Math.max(st.highFinish, lg.maxCo || 0)
+    };
   }
 
   // Schwerpunkt und Streuung der Würfe (mm); Mitte der Scheibe = 0/0, y nach unten
@@ -189,7 +228,7 @@
     return grid;
   }
 
-  var api = { pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, bias: bias, heatGrid: heatGrid };
+  var api = { pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, filterGames: filterGames, metrics: metrics, bias: bias, heatGrid: heatGrid };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartStats = api;
 })(typeof self !== 'undefined' ? self : this);
