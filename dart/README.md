@@ -16,7 +16,7 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
 
 ## Statistik im Überblick
-Oben wählst du den Spieler und den Zeitraum (Alle, 30 Tage, 7 Tage, Heute). Darunter gibt es sechs Reiter, die Leiste bleibt beim Scrollen stehen:
+Der Spieler „Ich“ steht in der Statistik immer zuerst und ist beim Öffnen vorgewählt. Voreingestellt ist Arthur. Ändern kannst du das unter „Mehr“ mit „… ist Ich“. Oben wählst du den Spieler und den Zeitraum (Alle, 30 Tage, 7 Tage, Heute). Darunter gibt es sechs Reiter, die Leiste bleibt beim Scrollen stehen:
 - **Überblick:** Ø 3-Dart, Form der letzten 5 Spiele, Siege, höchste Aufnahme, 180er, Finish, Doppel- und Triple-Quote, überworfene Aufnahmen.
 - **Verlauf:** Ø pro Spiel und Doppelquote pro Spiel als Linie, dazu wie oft du in welcher Punktegruppe pro Aufnahme gelandet bist.
 - **Treffer:** Verteilung Single/Double/Triple, Treffer je Feld (1 bis 20 und Bull), Doppelquote je Feld, Punkte pro 1./2./3. Pfeil, meistgetroffene Felder.

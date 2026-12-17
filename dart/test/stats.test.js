@@ -78,6 +78,15 @@ assert.strictEqual(st.games().find(g => g.id === 'g1').turns.length, 2);
 st.removePlayer(a.id, true);
 assert.strictEqual(st.games().length, 0);
 
+// „Ich“-Spieler
+{
+  const sm = S.createStore(mem()), x = sm.addPlayer('Max'), y = sm.addPlayer('Mia');
+  assert.strictEqual(sm.me(), null);
+  sm.setMe(y.id); assert.strictEqual(sm.me(), y.id);
+  sm.removePlayer(y.id, true); assert.strictEqual(sm.me(), null, 'gelöschter Spieler ist nicht mehr ich');
+  assert.strictEqual(sm.players().length, 1 + 0 * x.id.length);
+}
+
 // Alte App: Spieler und Summen übernehmen
 {
   const seed = require('../legacy-seed.js');

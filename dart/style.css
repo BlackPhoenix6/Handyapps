@@ -192,6 +192,7 @@ summary .chev{transition:transform .15s}details[open] summary .chev{transform:ro
 #statsBody .plist.scroll::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
 #statsBody .pchip{flex:none;min-height:46px}
 .period{margin-top:10px}
+.pchip small{font-size:11px;font-weight:700;color:var(--accent);margin-left:-4px;letter-spacing:.02em}
 .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:var(--ovh);z-index:2;margin:10px calc(var(--pad) * -1) 6px;padding:8px var(--pad);background:rgba(11,14,18,.72);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
 .tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:var(--s2);font-size:15px}
 .tabs button.on{background:var(--accent);color:#160c36;font-weight:800}

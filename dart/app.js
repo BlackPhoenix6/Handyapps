@@ -28,6 +28,8 @@
   var statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
   // Beim allerersten Start die Spieler und Summen aus der alten App übernehmen (einmalig; später über „Daten“ erneut möglich)
   if (window.DartLegacySeed && !ls.getItem('dart.seeded')) { store.importLegacy(window.DartLegacySeed); ls.setItem('dart.seeded', '1'); }
+  // „Ich“ vorbelegen, solange nichts gewählt ist (änderbar unter Statistik → Mehr)
+  if (!store.me()) { var meP = store.players().filter(function (p) { return p.name.toLowerCase() === 'arthur'; })[0]; if (meP) store.setMe(meP.id); }
 
   // ---------- Setup ----------
   function renderPlayers() {
@@ -441,6 +443,7 @@
     var list = store.players();
     if (!list.length) { statsPid = null; }
     else if (pid && list.some(function (p) { return p.id === pid; })) { statsPid = pid; statsTab = 'ueber'; }
+    else if (store.me()) statsPid = store.me();
     else if (!statsPid || !list.some(function (p) { return p.id === statsPid; })) statsPid = (selected[0] && list.some(function (p) { return p.id === selected[0]; })) ? selected[0] : list[0].id;
     $('stats').classList.remove('hidden'); $('stats').scrollTop = 0;
     $('stats').style.setProperty('--ovh', document.querySelector('#stats .ovbar').offsetHeight + 'px');
@@ -630,7 +633,7 @@
         '<div class="gavg"><b>' + (q.darts ? fmt(q.avg3) : '–') + '</b><span>Ø</span></div>' +
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>';
     }).join('') + '</div>';
-    h += sec('Daten') + '<div class="panel"><div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
+    h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
       (window.DartLegacySeed ? '<div class="row"><button id="legacyBtn" class="ghost">' + ic('up') + 'Daten der alten App übernehmen</button></div>' : '') +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
       '<div class="row"><button id="renameBtn" class="ghost">' + ic('edit') + 'Umbenennen</button><button id="delBtn" class="ghost danger">' + ic('trash') + esc(c.pl.name) + ' löschen</button></div>' +
@@ -645,7 +648,8 @@
     if (!list.length) { body.innerHTML = '<p class="hint">Noch keine Spieler. Lege auf dem Startbildschirm Spieler an und spiele ein Spiel, dann erscheinen hier die Statistiken.</p>'; return; }
     var games = SD.filterGames(store.games(), statsPeriod), st = SD.computeStats(games, statsPid), pl = list.filter(function (p) { return p.id === statsPid; })[0];
     var c = { list: list, games: games, st: st, pl: pl, lg: statsPeriod === 'all' ? store.legacy(statsPid) : null };
-    var h = '<div class="plist scroll">' + list.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '" aria-pressed="' + (p.id === statsPid) + '">' + (p.id === statsPid ? '<b>' + ic('check') + '</b>' : '') + esc(p.name) + '</button>'; }).join('') + '</div>' +
+    var me = store.me(), ordered = list.slice().sort(function (a, b) { return (b.id === me) - (a.id === me); });
+    var h = '<div class="plist scroll">' + ordered.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '" aria-pressed="' + (p.id === statsPid) + '">' + (p.id === statsPid ? '<b>' + ic('check') + '</b>' : '') + esc(p.name) + (p.id === me ? '<small>Ich</small>' : '') + '</button>'; }).join('') + '</div>' +
       '<div class="period">' + seg('period', PERIODS, statsPeriod, 'Zeitraum') + '</div>' +
       '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === statsTab) + '"' + (t[0] === statsTab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') + '</div>';
     postDraw = null;
@@ -850,7 +854,8 @@
       var blob = new Blob([JSON.stringify(store.exportAll())], { type: 'application/json' }), a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'darts-backup-' + new Date().toISOString().slice(0, 10) + '.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-    } else if (id === 'importBtn') { $('importFile').click(); }
+    } else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
+    else if (id === 'importBtn') { $('importFile').click(); }
     else if (id === 'legacyBtn') {
       var n = store.importLegacy(window.DartLegacySeed);
       alert(n + ' Spieler mit Statistiken aus der alten App übernommen.');

@@ -36,6 +36,7 @@
       removePlayer: function (id, deleteData) {
         write('dart.players', api.players().filter(function (p) { return p.id !== id; }));
         var lg = read('dart.legacy', {}); if (lg[id]) { delete lg[id]; write('dart.legacy', lg); }
+        if (read('dart.me', null) === id) write('dart.me', null);
         if (deleteData) {
           var games = api.games().map(function (g) {
             g.turns = g.turns.filter(function (t) { return t.p !== id; });
@@ -56,6 +57,9 @@
       },
       removeGame: function (id) { write('dart.games', api.games().filter(function (g) { return g.id !== id; })); },
       newGameId: function () { return newId('g'); },
+      // „Ich“: dieser Spieler steht in der Statistik immer zuerst
+      me: function () { var id = read('dart.me', null); return api.players().some(function (p) { return p.id === id; }) ? id : null; },
+      setMe: function (id) { return write('dart.me', id); },
       selection: function () { return read('dart.sel', []); },
       setSelection: function (ids) { write('dart.sel', ids); },
       // Summen aus der alten App (nur Zahlen pro Spieler, keine einzelnen Würfe)
