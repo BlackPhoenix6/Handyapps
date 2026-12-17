@@ -78,4 +78,29 @@ assert.strictEqual(st.games().find(g => g.id === 'g1').turns.length, 2);
 st.removePlayer(a.id, true);
 assert.strictEqual(st.games().length, 0);
 
+// Alte App: Spieler und Summen übernehmen
+{
+  const seed = require('../legacy-seed.js');
+  assert.strictEqual(seed.length, 9);
+  const m2 = mem(), s2 = S.createStore(m2);
+  s2.addPlayer('arthur');   // gibt es schon -> wird gefunden, nicht doppelt angelegt
+  assert.strictEqual(s2.importLegacy(seed), 9);
+  assert.strictEqual(s2.players().length, 9);
+  const art = s2.players().find(p => p.name === 'arthur');
+  assert.strictEqual(s2.legacy(art.id).games, 18);
+  assert.strictEqual(s2.legacy(art.id).max, 114);
+  s2.importLegacy(seed);   // zweites Mal ändert nichts
+  assert.strictEqual(s2.players().length, 9);
+  // Sicherung enthält die Altdaten und lässt sich in einen leeren Speicher einspielen
+  const s3 = S.createStore(mem());
+  assert(s3.importAll(JSON.parse(JSON.stringify(s2.exportAll()))));
+  assert.strictEqual(s3.legacy(art.id).wins, 11);
+  // Spieler löschen entfernt auch die Altdaten
+  s3.removePlayer(art.id, true);
+  assert.strictEqual(s3.legacy(art.id), null);
+  assert.strictEqual(s3.players().length, 8);
+  // Plausibilität der abgetippten Zahlen: Siege <= Spiele, Legs gewonnen <= Legs
+  seed.forEach(r => { assert(r.wins <= r.games && r.legsWon <= r.legs, r.name); });
+}
+
 console.log('Statistik-Tests bestanden');

@@ -35,6 +35,7 @@
       // Spieler entfernen; deleteData=true löscht auch seine Würfe aus allen Spielen
       removePlayer: function (id, deleteData) {
         write('dart.players', api.players().filter(function (p) { return p.id !== id; }));
+        var lg = read('dart.legacy', {}); if (lg[id]) { delete lg[id]; write('dart.legacy', lg); }
         if (deleteData) {
           var games = api.games().map(function (g) {
             g.turns = g.turns.filter(function (t) { return t.p !== id; });
@@ -57,7 +58,19 @@
       newGameId: function () { return newId('g'); },
       selection: function () { return read('dart.sel', []); },
       setSelection: function (ids) { write('dart.sel', ids); },
-      exportAll: function () { return { v: 1, players: api.players(), games: api.games() }; },
+      // Summen aus der alten App (nur Zahlen pro Spieler, keine einzelnen Würfe)
+      legacy: function (pid) { return read('dart.legacy', {})[pid] || null; },
+      // Spieler nach Namen anlegen oder finden und ihre alten Summen daran hängen. Mehrfaches Aufrufen ändert nichts.
+      importLegacy: function (seed) {
+        var n = 0;
+        (seed || []).forEach(function (r) {
+          var p = r && api.addPlayer(r.name); if (!p) return;
+          var o = {}; Object.keys(r).forEach(function (k) { if (k !== 'name') o[k] = r[k]; });
+          var m = read('dart.legacy', {}); m[p.id] = o; write('dart.legacy', m); n++;
+        });
+        return n;
+      },
+      exportAll: function () { return { v: 1, players: api.players(), games: api.games(), legacy: read('dart.legacy', {}) }; },
       // Sicherung einspielen (fügt zusammen, überschreibt nichts Vorhandenes mit gleicher id)
       importAll: function (obj) {
         if (!obj || obj.v !== 1 || !Array.isArray(obj.players) || !Array.isArray(obj.games)) return false;
@@ -66,6 +79,11 @@
         obj.players.forEach(function (p) { if (p && p.id && p.name && !have[p.id]) pl.push({ id: String(p.id), name: String(p.name).slice(0, 20) }); });
         obj.games.forEach(function (g) { if (g && g.id && Array.isArray(g.turns) && !hg[g.id]) gs.push(g); });
         gs.sort(function (a, b) { return a.ts - b.ts; });
+        if (obj.legacy && typeof obj.legacy === 'object') {
+          var lg = read('dart.legacy', {});
+          Object.keys(obj.legacy).forEach(function (id) { if (!lg[id] && obj.legacy[id] && typeof obj.legacy[id] === 'object') lg[id] = obj.legacy[id]; });
+          write('dart.legacy', lg);
+        }
         return write('dart.players', pl) && write('dart.games', gs);
       }
     };

@@ -15,6 +15,11 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
 
+## Daten aus der alten App
+Beim allerersten Start legt die App die 9 Spieler der alten Darts-App an (Zoe, Ilja, Levi, Felix, Birgit, Arthur, Jonah, Sasha, Renate) und hängt ihre Summen an: Spiele, Siege, Legs, Ø, First 9, 60+/100+/140+/180, höchstes Finish, Checkout-, Doppel- und Triple-Quote. Sie stehen in der Statistik im Block „Aus der alten App“ und zählen im Spielervergleich bei Spielen, Siegen, 180ern und Finish mit.
+
+Aus der alten App gibt es nur Summen, keine einzelnen Würfe. Deshalb gibt es dafür keine Heatmap und keinen Verlauf. Die Zahlen stammen aus Screenshots (`legacy-seed.js`). Unter „Statistik → Daten“ kannst du sie mit „Daten der alten App übernehmen“ erneut einlesen. Vorhandene Spieler mit gleichem Namen werden dabei nicht doppelt angelegt.
+
 ## Kamera bewegt?
 Die App prüft im Ruhezustand alle paar Sekunden, ob das Raster noch zum Farbmuster der Scheibe passt (auch gleich beim Start mit gespeicherter Einmessung).
 - Kleine bis mittlere Verschiebung (ab ca. 3 px): Raster wird automatisch nachgeführt, Würfe in der Statistik bleiben richtig.

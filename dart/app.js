@@ -26,6 +26,8 @@
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
   var store = DartStats.createStore(ls), selected = store.selection(), gameLog = null;
   var statsPid = null, heatRange = 0, heatDots = true;
+  // Beim allerersten Start die Spieler und Summen aus der alten App übernehmen (einmalig; später über „Daten“ erneut möglich)
+  if (window.DartLegacySeed && !ls.getItem('dart.seeded')) { store.importLegacy(window.DartLegacySeed); ls.setItem('dart.seeded', '1'); }
 
   // ---------- Setup ----------
   function renderPlayers() {
@@ -456,13 +458,29 @@
       '<div class="hint">Ø 3-Dart pro Spiel (letzte ' + vals.length + ' Spiele): ' + fmt(vals[0]) + ' → ' + fmt(vals[vals.length - 1]) + '</div>';
   }
 
+  function legacyHtml(lg) {
+    var gp = lg.games ? lg.wins / lg.games * 100 : 0, lp = lg.legs ? lg.legsWon / lg.legs * 100 : 0;
+    return '<div class="sec">Aus der alten App</div><div class="grid2">' +
+      statCard(fmt(lg.avg, 2), 'Ø 3-Dart', 'First 9: ' + fmt(lg.first9, 2), 'wide2') +
+      statCard(lg.games, 'Spiele', 'gewonnen: ' + lg.wins + ' (' + fmt(gp, 0) + ' %)') +
+      statCard(lg.legs, 'Legs', 'gewonnen: ' + lg.legsWon + ' (' + fmt(lp, 0) + ' %)') +
+      statCard(lg.max, 'Höchste Aufnahme', '') +
+      statCard(lg.c180, '180er', '140+: ' + lg.c140 + ' · 100+: ' + lg.c100 + ' · 60+: ' + lg.c60) +
+      statCard(lg.maxCo || '–', 'Höchstes Finish', lg.minDarts ? 'Wenigste Darts: ' + lg.minDarts : '') +
+      statCard(fmt(lg.coPct, 1) + ' %', 'Checkout-Quote', '') +
+      statCard(fmt(lg.dbl, 1) + ' %', 'Doppelquote', 'Triple: ' + fmt(lg.tri, 1) + ' %') +
+      '</div><p class="hint">Aus den Summen der alten App. Einzelne Würfe gibt es dort nicht, deshalb fehlen hier Heatmap und Verlauf. Neue Spiele zählen separat dazu.</p>';
+  }
+
   function renderStats() {
     var list = store.players(), body = $('statsBody');
     if (!list.length) { body.innerHTML = '<p class="hint">Noch keine Spieler. Lege auf dem Startbildschirm Spieler an und spiele ein Spiel, dann erscheinen hier die Statistiken.</p>'; return; }
     var games = store.games(), st = SD.computeStats(games, statsPid), pl = list.filter(function (p) { return p.id === statsPid; })[0];
     var h = '<div class="plist">' + list.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '" aria-pressed="' + (p.id === statsPid) + '">' + (p.id === statsPid ? '<b>' + ic('check') + '</b>' : '') + esc(p.name) + '</button>'; }).join('') + '</div>';
+    var lg = store.legacy(statsPid);
     if (!st.darts) {
-      h += '<div class="panel"><p>Für <b>' + esc(pl.name) + '</b> gibt es noch keine Würfe. Nach dem ersten Spiel siehst du hier Durchschnitt, Checkout-Quote, 180er und deine Heatmap.</p></div>';
+      if (lg) h += legacyHtml(lg);
+      h += '<div class="panel"><p>Für <b>' + esc(pl.name) + '</b> gibt es noch keine neuen Würfe. Nach dem nächsten Spiel siehst du hier Durchschnitt, Checkout-Quote, 180er und deine Heatmap.</p></div>';
     } else {
       h += '<div class="sec">Überblick</div><div class="grid2">' +
         statCard(fmt(st.avg3), 'Ø 3-Dart', 'First 9: ' + fmt(st.first9), 'wide2') +
@@ -474,6 +492,7 @@
         statCard(st.dblAttempts ? fmt(st.dblPct, 0) + ' %' : '–', 'Doppelquote', st.dblHits + ' von ' + st.dblAttempts + ' Versuchen') +
         statCard(fmt(st.t20Pct, 1) + ' %', 'Triple-20-Quote', st.t20 + ' von ' + st.darts + ' Darts') +
         '</div>';
+      if (lg) h += legacyHtml(lg);
       var d = st.dist, tot = st.darts;
       h += '<div class="sec">Trefferverteilung (' + tot + ' Darts)</div><div class="panel">' +
         barRow('Single', d.single, tot) + barRow('Double', d.double, tot) + barRow('Triple', d.triple, tot) +
@@ -488,9 +507,13 @@
     }
     if (list.length > 1) {
       h += '<div class="sec">Spielervergleich</div><div class="panel"><table class="cmp"><tr><th>Spieler</th><th>Sp.</th><th>Siege</th><th>Ø</th><th>180</th><th>Finish</th></tr>' +
-        list.map(function (p) { var q = SD.computeStats(games, p.id); return '<tr><td>' + esc(p.name) + '</td><td>' + q.games + '</td><td>' + q.wins + '</td><td>' + (q.darts ? fmt(q.avg3) : '–') + '</td><td>' + q.c180 + '</td><td>' + (q.highFinish || '–') + '</td></tr>'; }).join('') + '</table></div>';
+        list.map(function (p) {
+          var q = SD.computeStats(games, p.id), l = store.legacy(p.id) || {};
+          return '<tr><td>' + esc(p.name) + '</td><td>' + (q.games + (l.games || 0)) + '</td><td>' + (q.wins + (l.wins || 0)) + '</td><td>' + (q.darts ? fmt(q.avg3) : l.avg ? fmt(l.avg) : '–') + '</td><td>' + (q.c180 + (l.c180 || 0)) + '</td><td>' + (Math.max(q.highFinish, l.maxCo || 0) || '–') + '</td></tr>';
+        }).join('') + '</table><p class="hint">Spiele, Siege, 180er und Finish zählen alte und neue Spiele zusammen. Ø kommt aus den neuen Spielen, sonst aus der alten App.</p></div>';
     }
     h += '<div class="sec">Daten</div><div class="panel"><div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
+      (window.DartLegacySeed ? '<div class="row"><button id="legacyBtn" class="ghost">' + ic('up') + 'Daten der alten App übernehmen</button></div>' : '') +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
       '<div class="row"><button id="renameBtn" class="ghost">' + ic('edit') + 'Umbenennen</button><button id="delBtn" class="ghost danger">' + ic('trash') + esc(pl.name) + ' löschen</button></div>' +
       '<p class="hint">Alles liegt nur in diesem Browser. Mit „Sichern“ erzeugst du eine Datei als Backup, z. B. vor einem Handywechsel.</p></div>';
@@ -568,6 +591,11 @@
       a.href = URL.createObjectURL(blob); a.download = 'darts-backup-' + new Date().toISOString().slice(0, 10) + '.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
     } else if (id === 'importBtn') { $('importFile').click(); }
+    else if (id === 'legacyBtn') {
+      var n = store.importLegacy(window.DartLegacySeed);
+      alert(n + ' Spieler mit Statistiken aus der alten App übernommen.');
+      renderPlayers(); renderStats();
+    }
     else if (id === 'renameBtn') {
       var cur0 = store.players().filter(function (p) { return p.id === statsPid; })[0], nn = prompt('Neuer Name:', cur0 ? cur0.name : '');
       if (nn && store.renamePlayer(statsPid, nn)) { renderStats(); renderPlayers(); }
