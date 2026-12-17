@@ -328,7 +328,8 @@
       return i === cur ? '' : '<div class="mini"><span class="mn">' + esc(pl.name) + '</span><b>' + pl.rem + '</b><span class="ma">Ø ' + avgOf(pl) + '</span></div>';
     }).join('');
     var sub = e.done ? '<span class="cta">Pfeile ziehen, dann „Weiter“</span>' : 'Wurf ' + (turn.darts.length + 1) + ' von 3';
-    if (!e.done && cfg.dbl && SD.isDoubleChance(e.rem)) sub += '<b class="fin">Finish ' + (e.rem === 50 ? 'Bull' : 'D' + e.rem / 2) + '</b>';
+    var co = !e.done && !e.bust ? SD.checkout(e.rem, 3 - turn.darts.length, cfg.dbl) : null;
+    if (co) sub += '<b class="fin">Finish ' + co.join(' ') + '</b>';
     var tsum = !turn.darts.length ? '' : e.bust ? '<span class="tsum bust">Überworfen</span>' : '<span class="tsum">−' + (turn.start - e.rem) + '</span>';
     $('board').innerHTML = '<div class="hero"><div class="hero-top"><span class="pname">' + esc(p.name) + '</span><span class="avg">Ø ' + avgOf(p) + '</span></div>' +
       '<div class="bigrow"><div class="bignum" id="bigRem">' + e.rem + '</div>' + tsum + '</div><div class="hero-sub">' + sub + '</div></div>' +

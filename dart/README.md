@@ -15,6 +15,9 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
 
+## Checkout-Hilfe
+Ab 170 Rest zeigt die App unter der Restzahl einen Weg zum Finish, passend zu den Darts, die in der Runde noch übrig sind, zum Beispiel „Finish T20 T20 Bull“ oder „Finish T19 D12“. Bevorzugt werden kurze Wege, T20 und T19 zum Aufbauen und gut teilbare Doppel wie D16 und D20. Bei Restzahlen ohne möglichen Weg (etwa 169 oder 159) erscheint kein Vorschlag.
+
 ## Statistik im Überblick
 Der Spieler „Ich“ steht in der Statistik immer zuerst und ist beim Öffnen vorgewählt. Voreingestellt ist Arthur. Ändern kannst du das unter „Mehr“ mit „… ist Ich“. Oben wählst du den Spieler und den Zeitraum (Alle, 30 Tage, 7 Tage, Heute). Darunter gibt es sechs Reiter, die Leiste bleibt beim Scrollen stehen:
 - **Überblick:** Ø 3-Dart, Form der letzten 5 Spiele, Siege, höchste Aufnahme, 180er, Finish, Doppel- und Triple-Quote, überworfene Aufnahmen.

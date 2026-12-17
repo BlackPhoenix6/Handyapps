@@ -179,6 +179,45 @@
     return out;
   }
 
+  // Checkout-Vorschlag: kürzester Weg mit üblichen Feldern; null, wenn es mit den übrigen Darts nicht geht
+  var CO = null;
+  function coTargets() {
+    if (CO) return CO;
+    var single = [], fin = [], i;
+    for (i = 1; i <= 20; i++) {
+      single.push({ l: String(i), v: i, p: 0 });
+      single.push({ l: 'T' + i, v: 3 * i, p: i === 20 ? 1 : i === 19 ? 1.5 : i === 18 ? 2 : i === 17 ? 2.5 : i === 16 ? 3 : 4 + (20 - i) * 0.05 });
+      single.push({ l: 'D' + i, v: 2 * i, p: 3 });
+    }
+    single.push({ l: '25', v: 25, p: 3 }); single.push({ l: 'Bull', v: 50, p: 4 });
+    var dpref = { 16: 0, 20: 0.2, 8: 0.6, 18: 0.6, 12: 0.6, 10: 0.6, 4: 0.9, 14: 1, 6: 1, 2: 1.2 };
+    for (i = 1; i <= 20; i++) fin.push({ l: 'D' + i, v: 2 * i, p: dpref[i] != null ? dpref[i] : 1.5 });
+    fin.push({ l: 'Bull', v: 50, p: 2 });
+    CO = { all: single, dbl: fin };
+    return CO;
+  }
+  function checkout(rem, darts, dbl) {
+    if (!(rem > 0) || rem > 180 || !(darts >= 1)) return null;
+    var T = coTargets(), last = dbl ? T.dbl : T.all, best = null, n, a, b, c;
+    function take(path, p) { if (!best || p < best.p) best = { path: path, p: p }; }
+    for (n = 1; n <= Math.min(3, darts) && !best; n++) {
+      for (c = 0; c < last.length; c++) {
+        var z = last[c];
+        if (n === 1) { if (z.v === rem) take([z.l], z.p); continue; }
+        for (a = 0; a < T.all.length; a++) {
+          var x = T.all[a];
+          if (n === 2) { if (x.v + z.v === rem) take([x.l, z.l], x.p + z.p); continue; }
+          for (b = 0; b < T.all.length; b++) { var y = T.all[b]; if (x.v + y.v + z.v === rem) take([x.l, y.l, z.l], x.p + y.p + z.p); }
+        }
+      }
+    }
+    if (!best) return null;
+    // Aufbau-Darts in üblicher Reihenfolge: höchster Wert zuerst, das Doppel bleibt am Ende
+    var val = function (l) { return l === 'Bull' ? 50 : l === '25' ? 25 : l[0] === 'T' ? 3 * +l.slice(1) : l[0] === 'D' ? 2 * +l.slice(1) : +l; };
+    var setup = best.path.slice(0, -1).sort(function (x, y) { return val(y) - val(x); });
+    return setup.concat(best.path.slice(-1));
+  }
+
   // Zeitraum-Filter für die Statistik: 'all' | '30' | '7' | 'today'
   function filterGames(games, period, now) {
     now = now || Date.now();
@@ -232,7 +271,7 @@
     return grid;
   }
 
-  var api = { pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, filterGames: filterGames, metrics: metrics, bias: bias, heatGrid: heatGrid };
+  var api = { pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, checkout: checkout, filterGames: filterGames, metrics: metrics, bias: bias, heatGrid: heatGrid };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartStats = api;
 })(typeof self !== 'undefined' ? self : this);

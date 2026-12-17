@@ -78,6 +78,29 @@ assert.strictEqual(st.games().find(g => g.id === 'g1').turns.length, 2);
 st.removePlayer(a.id, true);
 assert.strictEqual(st.games().length, 0);
 
+// Checkout-Vorschläge (Double-Out)
+{
+  const co = (r, d) => (S.checkout(r, d == null ? 3 : d, true) || ['–']).join(' ');
+  assert.strictEqual(co(170), 'T20 T20 Bull');
+  assert.strictEqual(co(100), 'T20 D20');
+  assert.strictEqual(co(60), '20 D20');
+  assert.strictEqual(co(81), 'T19 D12');
+  assert.strictEqual(co(97), 'T19 D20');
+  assert.strictEqual(co(32), 'D16');
+  assert.strictEqual(co(50), 'Bull');
+  for (const bogey of [169, 168, 166, 165, 163, 162, 159]) assert.strictEqual(S.checkout(bogey, 3, true), null, 'kein Weg für ' + bogey);
+  assert.strictEqual(S.checkout(100, 1, true), null, 'mit einem Dart nicht möglich');
+  assert.strictEqual(co(41, 1), '–');
+  assert.strictEqual(S.checkout(1, 3, true), null);
+  // jeder Vorschlag ergibt genau den Rest und endet auf einem Doppel
+  const val = l => l === 'Bull' ? 50 : l === '25' ? 25 : l[0] === 'T' ? 3 * +l.slice(1) : l[0] === 'D' ? 2 * +l.slice(1) : +l;
+  for (let r = 2; r <= 170; r++) { const p = S.checkout(r, 3, true); if (!p) continue;
+    assert.strictEqual(p.reduce((s, l) => s + val(l), 0), r, 'Summe ' + r);
+    assert(/^D|^Bull$/.test(p[p.length - 1]), 'Doppel am Ende ' + r); }
+  // ohne Double-Out reicht ein beliebiges Feld
+  assert.strictEqual(S.checkout(57, 1, false).join(' '), 'T19');
+}
+
 // „Ich“-Spieler
 {
   const sm = S.createStore(mem()), x = sm.addPlayer('Max'), y = sm.addPlayer('Mia');
