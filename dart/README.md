@@ -20,7 +20,7 @@ Oben wählst du den Spieler und den Zeitraum (Alle, 30 Tage, 7 Tage, Heute). Dar
 - **Überblick:** Ø 3-Dart, Form der letzten 5 Spiele, Siege, höchste Aufnahme, 180er, Finish, Doppel- und Triple-Quote, überworfene Aufnahmen.
 - **Verlauf:** Ø pro Spiel und Doppelquote pro Spiel als Linie, dazu wie oft du in welcher Punktegruppe pro Aufnahme gelandet bist.
 - **Treffer:** Verteilung Single/Double/Triple, Treffer je Feld (1 bis 20 und Bull), Doppelquote je Feld, Punkte pro 1./2./3. Pfeil, meistgetroffene Felder.
-- **Heatmap:** Hitzekarte der Würfe (alle Pfeile oder nur der 1., 2. oder 3.) und eine Scheibe, die jedes Feld nach Trefferzahl einfärbt.
+- **Heatmap:** eine Dartscheibe nach echten Maßen (Felder, Ringe, Drahtspinne, Zahlenring) mit der genauen Position jedes erkannten Darts. Die Punkte sind nach 1., 2. und 3. Pfeil gefärbt. Tippe auf einen Punkt für Feld, Punkte und Zeit. Darstellung: Punkte, Hitze oder beides. Filter: Pfeil, einzelnes Spiel, Ausschnitt (ganze Scheibe, Triple 20, Bull). Schwerpunkt und Streuung lassen sich zuschalten.
 - **Vergleich:** Rangliste aller Spieler nach einer wählbaren Kennzahl, darunter eine Tabelle.
 - **Mehr:** letzte Spiele mit Löschen, Sicherung, Umbenennen.
 

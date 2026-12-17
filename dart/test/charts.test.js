@@ -1,6 +1,5 @@
 const assert = require('assert');
 const C = require('../charts.js');
-const Core = require('../core.js');
 
 const clean = s => { assert(!/NaN|undefined|Infinity/.test(s), 'ungültiger Wert im SVG: ' + (s.match(/.{20}(NaN|undefined|Infinity).{20}/) || [''])[0]); return s; };
 
@@ -36,11 +35,6 @@ clean(C.stacked({ items: [{ x: '1', segs: [{ v: 0, cls: 's' }], tip: 'leer' }], 
 let r = C.ranking({ rows: [{ name: '<b>Ann</b>', v: 30, text: '30,0', tip: 't', hi: true }, { name: 'Ben', v: null, text: '', tip: 't' }] });
 assert(!/<b>Ann/.test(r), 'Namen werden maskiert');
 assert(/class="rk hi"/.test(r) && /–/.test(r));
-
-// Scheibe
-let b = clean(C.board({ sectors: Core.SECTORS, counts: { 20: 10, 1: 3, 25: 2 }, bull50: 1, label: 'x' }));
-assert.strictEqual((b.match(/class="sec-w"/g) || []).length, 20);
-clean(C.board({ sectors: Core.SECTORS, counts: {}, label: 'leer' }));
 
 // Tabelle maskiert
 assert(!/<script/.test(C.table(['<script>'], [['"x"']])));

@@ -126,7 +126,7 @@
           else if (m === 1) s.dist.single++; else if (m === 2) s.dist.double++; else s.dist.triple++;
           if (n) s.fields[n] = (s.fields[n] || 0) + 1;
           if (m === 3 && n === 20) s.t20++;
-          if (d[2] != null && d[3] != null) heat.push({ x: d[2], y: d[3], i: di + 1 });
+          if (d[2] != null && d[3] != null) heat.push({ x: d[2], y: d[3], i: di + 1, m: m, n: n, ts: g.ts });
           total += pt;
         });
         var scored = t.b ? 0 : total;

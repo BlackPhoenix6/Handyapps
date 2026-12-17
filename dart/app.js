@@ -15,7 +15,7 @@
   var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true };
   var cs0 = getComputedStyle(document.documentElement);
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
-  var COL = { green: cv('--green', '#2fbf71'), gold: cv('--gold', '#e8b94a'), red: cv('--red', '#e5484d') };
+  var COL = { accent: cv('--accent', '#a78bfa'), gold: cv('--gold', '#e8b94a'), red: cv('--red', '#e5484d') };
   var NUMFONT = '800 %spx "Big Shoulders Display", system-ui, sans-serif';
   var align = { ref: null, bad: 0, next: 0, lost: false, up: false };
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
@@ -25,7 +25,7 @@
   var mem = {}, ls = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } };
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
   var store = DartStats.createStore(ls), selected = store.selection(), gameLog = null;
-  var statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatView = 'hitze', heatDots = true;
+  var statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
   // Beim allerersten Start die Spieler und Summen aus der alten App übernehmen (einmalig; später über „Daten“ erneut möglich)
   if (window.DartLegacySeed && !ls.getItem('dart.seeded')) { store.importLegacy(window.DartLegacySeed); ls.setItem('dart.seeded', '1'); }
 
@@ -235,7 +235,7 @@
     c.clearRect(0, 0, vw, vh);
     var lw = Math.max(2, vw / 400);
     if (Hinv && (phase === 'cal' || phase === 'game')) {
-      c.lineWidth = lw; c.strokeStyle = COL.green + 'e0';
+      c.lineWidth = lw; c.strokeStyle = COL.accent + 'e0';
       [C.R.bullInner, C.R.bullOuter, C.R.tripleIn, C.R.tripleOut, C.R.doubleIn, C.R.doubleOut].forEach(function (r) {
         c.beginPath();
         for (var i = 0; i <= 96; i++) {
@@ -244,7 +244,7 @@
         }
         c.stroke();
       });
-      c.strokeStyle = COL.green + '70';
+      c.strokeStyle = COL.accent + '70';
       for (var k = 0; k < 20; k++) {
         var a = C.polar(9 + 18 * k, C.R.bullOuter), b = C.polar(9 + 18 * k, C.R.doubleOut);
         var qa = C.apply(Hinv, a.x, a.y), qb = C.apply(Hinv, b.x, b.y);
@@ -574,25 +574,19 @@
   function tabHeat(c) {
     var st = c.st;
     if (!st.darts) return emptyHtml(c);
-    var h = seg('hview', [['hitze', 'Hitze'], ['sek', 'Sektoren']], heatView, 'Ansicht');
-    if (heatView === 'sek') {
-      var cnt = {}, tot = 0, rows = [], top = [];
-      Object.keys(st.num).forEach(function (k) { var q = st.num[k]; if (+k === 25) { cnt[25] = q.s; } else cnt[k] = q.s + q.d + q.t; });
-      var b50 = st.num[25] ? st.num[25].d : 0;
-      Object.keys(cnt).forEach(function (k) { tot += cnt[k]; top.push({ n: +k, c: cnt[k] }); }); tot += b50;
-      top.sort(function (a, b) { return b.c - a.c; });
-      h += '<div class="heatwrap">' + CH.board({ sectors: C.SECTORS, counts: cnt, bull50: b50, label: 'Treffer je Feld auf der Scheibe' }) +
-        '<div class="legend lg2"></div><div class="lgl"><span>weniger</span><span>mehr Treffer</span></div>' +
-        '<p class="hint">Je heller ein Feld, desto öfter hast du es getroffen. Gezählt werden alle ' + tot + ' Darts, auch von Hand eingetippte. Am häufigsten: ' +
-        top.slice(0, 3).map(function (x) { return (x.n === 25 ? 'Bull' : x.n) + ' (' + x.c + ')'; }).join(', ') + '.</p></div>';
-      C.SECTORS.concat([25]).forEach(function (n) { rows.push([n === 25 ? 'Bull' : n, cnt[n] || 0, tot ? fmt((cnt[n] || 0) / tot * 100, 1) + ' %' : '–']); });
-      h += CH.table(['Feld', 'Treffer', 'Anteil'], rows);
-    } else {
-      h += '<div class="heatwrap"><div class="heatctl">' + seg('hpos', [[0, 'Alle'], [1, '1. Pfeil'], [2, '2. Pfeil'], [3, '3. Pfeil']], heatPos, 'Welcher Pfeil') +
-        '<label><input type="checkbox" id="heatDots"' + (heatDots ? ' checked' : '') + '> Einzelwürfe zeigen</label></div>' +
-        '<canvas id="heat" width="420" height="420" role="img" aria-label="Heatmap deiner Würfe auf der Scheibe"></canvas><div class="legend"></div><div id="heatInfo" class="hint"></div></div>';
-      postDraw = function () { drawHeat(st); };
-    }
+    var games = st.heatGames.filter(function (g) { return g.pts.length; }).slice(-10).reverse();
+    if (heatGame !== 'all' && !games.some(function (g) { return String(g.ts) === heatGame; })) heatGame = 'all';
+    var h = seg('hmode', [['punkte', 'Punkte'], ['hitze', 'Hitze'], ['beides', 'Beides']], heatMode, 'Darstellung');
+    h += '<div class="heatwrap"><canvas id="heat" width="800" height="800" role="img" aria-label="Dartscheibe mit der genauen Position deiner Würfe"></canvas>' +
+      (heatMode !== 'hitze' ? '<div class="dotleg"><span><i class="dt d1"></i>1. Pfeil</span><span><i class="dt d2"></i>2. Pfeil</span><span><i class="dt d3"></i>3. Pfeil</span></div>' : '') +
+      (heatMode !== 'punkte' ? '<div class="legend"></div><div class="lgl"><span>wenige Würfe</span><span>viele Würfe</span></div>' : '') +
+      '<div id="heatInfo" class="hint"></div></div>';
+    h += '<div class="panel heatpanel"><div class="lbl">Welcher Pfeil</div>' + seg('hpos', [[0, 'Alle'], [1, '1.'], [2, '2.'], [3, '3.']], heatPos, 'Welcher Pfeil') +
+      '<div class="hsel"><label>Spiel<select id="heatGameSel"><option value="all">Alle Spiele</option>' +
+      games.map(function (g) { return '<option value="' + g.ts + '"' + (String(g.ts) === heatGame ? ' selected' : '') + '>' + dLong(g.ts) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Ausschnitt<select id="heatZoomSel">' + [['full', 'Ganze Scheibe'], ['t20', 'Triple 20'], ['bull', 'Bull']].map(function (z) { return '<option value="' + z[0] + '"' + (z[0] === heatZoom ? ' selected' : '') + '>' + z[1] + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="chk"><input type="checkbox" id="heatSpread"' + (heatSpread ? ' checked' : '') + '> Schwerpunkt und Streuung zeigen</label></div>';
+    postDraw = function () { drawHeat(st); };
     return h;
   }
 
@@ -667,6 +661,7 @@
     if (ov.scrollTop > top) ov.scrollTop = Math.max(0, top);
   }
 
+  // ----- Dartscheibe und Würfe -----
   var HEAT_EXTENT = 200;
   function heatColor(v) {
     var stops = [[0, 0, 60, 255], [.25, 0, 200, 255], [.5, 60, 220, 60], [.75, 255, 220, 0], [1, 255, 40, 0]], i = 1;
@@ -674,67 +669,151 @@
     var a = stops[i - 1], b = stops[i], t = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0])));
     return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
   }
-  function drawBoardBase(c, size) {
-    var k = size / (2 * HEAT_EXTENT), cx = size / 2, cy = size / 2, R = C.R, i;
-    c.fillStyle = '#0b0d11'; c.fillRect(0, 0, size, size);
-    c.fillStyle = '#16181d'; c.beginPath(); c.arc(cx, cy, 190 * k, 0, 7); c.fill();
-    function wedge(i, r0, r1, col) {
-      var a0 = (i * 18 - 9 - 90) * Math.PI / 180, a1 = a0 + 18 * Math.PI / 180;
-      c.fillStyle = col; c.beginPath(); c.arc(cx, cy, r1 * k, a0, a1); c.arc(cx, cy, r0 * k, a1, a0, true); c.closePath(); c.fill();
+  var BOARD_VIEWS = { full: { cx: 0, cy: 0, ext: 228 }, t20: { cx: 0, cy: -104, ext: 60 }, bull: { cx: 0, cy: 0, ext: 50 } };
+  var DOT = { 1: '#4cc3ff', 2: '#ffd23f', 3: '#ff8ad8' };
+  var boardCache = { key: '', cv: null };
+
+  // Scheibe nach echten Maßen (mm): schwarz/cremefarbene Felder, rote/grüne Ringe, Drahtspinne, Zahlenring
+  function drawBoardReal(c, size, v) {
+    var k = size / (2 * v.ext), ox = size / 2 - v.cx * k, oy = size / 2 - v.cy * k, R = C.R, i, rnd = 12345;
+    function circ(r, fill) { c.beginPath(); c.arc(ox, oy, r * k, 0, 7); c.fillStyle = fill; c.fill(); }
+    function ring(n, r0, r1, col) {
+      var a0 = (n * 18 - 9 - 90) * Math.PI / 180, a1 = a0 + 18 * Math.PI / 180;
+      c.fillStyle = col; c.beginPath(); c.arc(ox, oy, r1 * k, a0, a1); c.arc(ox, oy, r0 * k, a1, a0, true); c.closePath(); c.fill();
     }
+    c.fillStyle = '#07080a'; c.fillRect(0, 0, size, size);
+    circ(226, '#2a2e35'); circ(224, '#101216');
     for (i = 0; i < 20; i++) {
-      var even = i % 2 === 0, single = even ? '#26282d' : '#8d8870', ring = even ? '#7a2424' : '#206b3d';
-      wedge(i, R.bullOuter, R.tripleIn, single); wedge(i, R.tripleIn, R.tripleOut, ring);
-      wedge(i, R.tripleOut, R.doubleIn, single); wedge(i, R.doubleIn, R.doubleOut, ring);
+      var even = i % 2 === 0, single = even ? '#17181b' : '#e6dbb2', rg = even ? '#b8282c' : '#1f7a3c';
+      ring(i, R.bullOuter, R.tripleIn, single); ring(i, R.tripleIn, R.tripleOut, rg);
+      ring(i, R.tripleOut, R.doubleIn, single); ring(i, R.doubleIn, R.doubleOut, rg);
     }
-    c.fillStyle = '#206b3d'; c.beginPath(); c.arc(cx, cy, R.bullOuter * k, 0, 7); c.fill();
-    c.fillStyle = '#7a2424'; c.beginPath(); c.arc(cx, cy, R.bullInner * k, 0, 7); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.75)'; c.font = NUMFONT.replace('%s', Math.round(size / 22)); c.textAlign = 'center'; c.textBaseline = 'middle';
-    C.SECTORS.forEach(function (n, j) { var p = C.polar(j * 18, 183); c.fillText(String(n), cx + p.x * k, cy + p.y * k); });
+    circ(R.bullOuter, '#1f7a3c'); circ(R.bullInner, '#b8282c');
+    // Sisal-Maserung
+    c.save(); c.beginPath(); c.arc(ox, oy, R.doubleOut * k, 0, 7); c.clip();
+    var n = Math.round(size * size / 90), sp = Math.max(1.2, size / 560);
+    for (i = 0; i < n; i++) {
+      rnd = (rnd * 16807) % 2147483647; var rx = rnd / 2147483647;
+      rnd = (rnd * 16807) % 2147483647; var ry = rnd / 2147483647;
+      rnd = (rnd * 16807) % 2147483647;
+      c.fillStyle = (rnd & 1) ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.13)'; c.fillRect(rx * size, ry * size, sp, sp);
+    }
+    c.restore();
+    // Drähte
+    var wl = Math.max(1, 1.1 * k);
+    function wire(draw) { c.beginPath(); draw(); c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = wl + 1.2; c.stroke(); c.strokeStyle = 'rgba(214,218,224,.92)'; c.lineWidth = wl; c.stroke(); }
+    [R.bullInner, R.bullOuter, R.tripleIn, R.tripleOut, R.doubleIn, R.doubleOut].forEach(function (r) { wire(function () { c.arc(ox, oy, r * k, 0, 7); }); });
+    for (i = 0; i < 20; i++) {
+      var a = (i * 18 - 9 - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+      wire(function () { c.moveTo(ox + ca * R.bullOuter * k, oy + sa * R.bullOuter * k); c.lineTo(ox + ca * R.doubleOut * k, oy + sa * R.doubleOut * k); });
+    }
+    // Tiefe: heller in der Mitte, dunkler zum Rand
+    c.save(); c.beginPath(); c.arc(ox, oy, 224 * k, 0, 7); c.clip();
+    var gr = c.createRadialGradient(ox, oy, 0, ox, oy, 224 * k);
+    gr.addColorStop(0, 'rgba(255,255,255,.07)'); gr.addColorStop(.55, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,.3)');
+    c.fillStyle = gr; c.fillRect(0, 0, size, size); c.restore();
+    // Zahlen
+    c.fillStyle = '#f2eee0'; c.font = NUMFONT.replace('%s', Math.round(25 * k)); c.textAlign = 'center'; c.textBaseline = 'middle';
+    C.SECTORS.forEach(function (num, j) { var p = C.polar(j * 18, 197); c.fillText(String(num), ox + p.x * k, oy + p.y * k + k); });
   }
-  function drawHeat(st) {
+  function boardImage(size, v) {
+    var key = heatZoom + size;
+    if (boardCache.key !== key) { var cv = document.createElement('canvas'); cv.width = cv.height = size; drawBoardReal(cv.getContext('2d'), size, v); boardCache = { key: key, cv: cv }; }
+    return boardCache.cv;
+  }
+
+  var heatSel = { pts: [], proj: [], hl: -1, off: null };
+  function heatSelect(st) {
+    var pts;
+    if (heatGame !== 'all') { var g = st.heatGames.filter(function (x) { return String(x.ts) === heatGame; })[0]; pts = g ? g.pts.slice() : []; }
+    else pts = SD.heatPoints(st, 0, 0);
+    return heatPos ? pts.filter(function (p) { return p.i === heatPos; }) : pts;
+  }
+  function dartLabel(p) { return !p.m || !p.n ? 'Daneben' : p.n === 25 ? (p.m >= 2 ? 'Bullseye' : 'Bull') : ['', 'S', 'D', 'T'][p.m] + p.n; }
+
+  function paintHeat() {
     var cv = $('heat'); if (!cv) return;
-    var c = cv.getContext('2d'), size = cv.width, k = size / (2 * HEAT_EXTENT);
-    var pts = SD.heatPoints(st, 0, heatPos);
-    drawBoardBase(c, size);
-    var info = $('heatInfo');
-    if (pts.length < 5) {
-      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, size / 2 - 34, size, 68);
-      c.fillStyle = '#fff'; c.font = Math.round(size / 24) + 'px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('Noch zu wenige Würfe mit Kamera-Position', size / 2, size / 2);
-      info.textContent = 'Die Heatmap braucht Würfe, die per Kamera erkannt wurden (von Hand eingetippte haben keine Position). Bisher: ' + pts.length + '.';
+    var c = cv.getContext('2d'), size = cv.width, v = BOARD_VIEWS[heatZoom] || BOARD_VIEWS.full, k = size / (2 * v.ext), pts = heatSel.pts, sc = size / 800;
+    c.drawImage(boardImage(size, v), 0, 0);
+    var X = function (x) { return size / 2 + (x - v.cx) * k; }, Y = function (y) { return size / 2 + (y - v.cy) * k; };
+    if (heatSel.off) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(heatSel.off, 0, 0, size, size); }
+    heatSel.proj = [];
+    if (!pts.length) {
+      c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(0, size / 2 - 40 * sc, size, 80 * sc);
+      c.fillStyle = '#fff'; c.font = Math.round(28 * sc) + 'px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('Keine Würfe mit Kamera-Position', size / 2, size / 2);
       return;
     }
-    var N = 100, grid = SD.heatGrid(pts, N, HEAT_EXTENT, 9), off = document.createElement('canvas'); off.width = off.height = N;
-    var octx = off.getContext('2d'), img = octx.createImageData(N, N);
-    for (var i = 0; i < N * N; i++) {
-      var v = grid[i], col = heatColor(v), a = v < 0.03 ? 0 : Math.min(0.88, Math.pow(v, 0.55) * 0.95);
-      img.data[4 * i] = col[0]; img.data[4 * i + 1] = col[1]; img.data[4 * i + 2] = col[2]; img.data[4 * i + 3] = a * 255;
+    if (heatMode !== 'hitze') {
+      pts.forEach(function (p, idx) {
+        var x = X(p.x), y = Y(p.y); heatSel.proj.push([x, y]);
+        if (x < -20 || y < -20 || x > size + 20 || y > size + 20) return;
+        c.beginPath(); c.arc(x, y, 10 * sc, 0, 7); c.fillStyle = 'rgba(0,0,0,.6)'; c.fill();
+        c.beginPath(); c.arc(x, y, 7.5 * sc, 0, 7); c.fillStyle = DOT[p.i] || '#ffd23f'; c.fill(); c.lineWidth = 2.2 * sc; c.strokeStyle = '#fff'; c.stroke();
+      });
+      if (heatSel.hl >= 0 && heatSel.proj[heatSel.hl]) {
+        var h = heatSel.proj[heatSel.hl]; c.beginPath(); c.arc(h[0], h[1], 17 * sc, 0, 7); c.lineWidth = 3.5 * sc; c.strokeStyle = '#fff'; c.stroke();
+        c.beginPath(); c.arc(h[0], h[1], 20 * sc, 0, 7); c.lineWidth = 1.5 * sc; c.strokeStyle = 'rgba(0,0,0,.7)'; c.stroke();
+      }
     }
-    octx.putImageData(img, 0, 0);
-    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(off, 0, 0, size, size);
-    if (heatDots) {
-      c.fillStyle = 'rgba(255,255,255,.85)'; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 1;
-      pts.forEach(function (p) { c.beginPath(); c.arc(size / 2 + p.x * k, size / 2 + p.y * k, 2.4, 0, 7); c.fill(); c.stroke(); });
+    if (heatSpread && pts.length >= 3) {
+      var b = SD.bias(pts), bx = X(b.x), by = Y(b.y);
+      c.save(); c.setLineDash([12 * sc, 9 * sc]); c.beginPath(); c.arc(bx, by, b.spread * k, 0, 7); c.lineWidth = 5 * sc; c.strokeStyle = 'rgba(0,0,0,.55)'; c.stroke(); c.lineWidth = 2.5 * sc; c.strokeStyle = '#fff'; c.stroke(); c.restore();
+      c.beginPath(); c.moveTo(bx - 15 * sc, by); c.lineTo(bx + 15 * sc, by); c.moveTo(bx, by - 15 * sc); c.lineTo(bx, by + 15 * sc);
+      c.lineWidth = 6 * sc; c.strokeStyle = 'rgba(0,0,0,.65)'; c.stroke(); c.lineWidth = 3 * sc; c.strokeStyle = '#fff'; c.stroke();
     }
-    var b = SD.bias(pts);
-    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath();
-    var bx = size / 2 + b.x * k, by = size / 2 + b.y * k;
-    c.moveTo(bx - 9, by); c.lineTo(bx + 9, by); c.moveTo(bx, by - 9); c.lineTo(bx, by + 9); c.stroke();
-    var dirs = [];
-    if (Math.abs(b.x) >= 4) dirs.push(fmt(Math.abs(b.x), 0) + ' mm ' + (b.x < 0 ? 'links' : 'rechts'));
-    if (Math.abs(b.y) >= 4) dirs.push(fmt(Math.abs(b.y), 0) + ' mm ' + (b.y < 0 ? 'über' : 'unter'));
-    info.innerHTML = pts.length + ' Würfe mit Position (von ' + st.darts + '). Das Kreuz ist der Schwerpunkt' + (heatPos ? ' deiner ' + heatPos + '. Pfeile' : ' deiner Würfe') + ': ' + (dirs.length ? dirs.join(', ') + ' der Scheibenmitte' : 'in der Scheibenmitte') + '. Streuung: ca. ' + fmt(b.spread, 0) + ' mm (je kleiner, desto gleichmäßiger).';
+  }
+
+  function drawHeat(st) {
+    var cv = $('heat'); if (!cv) return;
+    var v = BOARD_VIEWS[heatZoom] || BOARD_VIEWS.full, pts = heatSel.pts = heatSelect(st), info = $('heatInfo');
+    heatSel.hl = -1; heatSel.off = null;
+    if (heatMode !== 'punkte' && pts.length >= 5) {
+      var N = 120, sig = Math.max(3, 9 * v.ext / 218), grid = SD.heatGrid(pts.map(function (p) { return { x: p.x - v.cx, y: p.y - v.cy }; }), N, v.ext, sig);
+      var off = document.createElement('canvas'); off.width = off.height = N;
+      var octx = off.getContext('2d'), img = octx.createImageData(N, N);
+      for (var i = 0; i < N * N; i++) {
+        var g = grid[i], col = heatColor(g), a = g < 0.03 ? 0 : Math.min(0.85, Math.pow(g, 0.55) * 0.92);
+        img.data[4 * i] = col[0]; img.data[4 * i + 1] = col[1]; img.data[4 * i + 2] = col[2]; img.data[4 * i + 3] = a * 255;
+      }
+      octx.putImageData(img, 0, 0); heatSel.off = off;
+    }
+    paintHeat();
+    var txt = pts.length + ' Würfe mit Kamera-Position' + (heatGame === 'all' && !heatPos ? ' (von ' + st.darts + ' Darts)' : '') + '. ';
+    if (pts.length >= 3) {
+      var b = SD.bias(pts), dirs = [];
+      if (Math.abs(b.x) >= 4) dirs.push(fmt(Math.abs(b.x), 0) + ' mm ' + (b.x < 0 ? 'links' : 'rechts'));
+      if (Math.abs(b.y) >= 4) dirs.push(fmt(Math.abs(b.y), 0) + ' mm ' + (b.y < 0 ? 'über' : 'unter'));
+      txt += 'Das Kreuz ist der Schwerpunkt: ' + (dirs.length ? dirs.join(', ') + ' der Scheibenmitte' : 'in der Scheibenmitte') + '. Der gestrichelte Kreis zeigt die Streuung (ca. ' + fmt(b.spread, 0) + ' mm, je kleiner, desto gleichmäßiger).';
+    } else if (!pts.length) txt = 'Die Karte braucht Würfe, die per Kamera erkannt wurden. Von Hand eingetippte haben keine Position.';
+    info.textContent = txt + (heatMode !== 'hitze' && pts.length ? ' Tippe auf einen Punkt für Feld, Punkte und Zeit.' : '');
+    // Punkt unter dem Finger oder Mauszeiger suchen; das Tooltip übernimmt der gemeinsame Handler über data-tip
+    function nearest(e) {
+      var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width, y = (e.clientY - r.top) * cv.height / r.height, best = -1, bd = (e.pointerType === 'mouse' ? 26 : 42) * cv.width / 800;
+      heatSel.proj.forEach(function (q, j) { var d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = j; } });
+      return best;
+    }
+    function hover(e) {
+      if (heatMode === 'hitze') return;
+      var j = nearest(e), p = heatSel.pts[j];
+      if (p) cv.setAttribute('data-tip', dartLabel(p) + ' · ' + SD.pts(p.m, p.n) + ' Punkte\n' + dLong(p.ts) + ' · ' + p.i + '. Pfeil'); else cv.removeAttribute('data-tip');
+      if (j !== heatSel.hl) { heatSel.hl = j; paintHeat(); }
+    }
+    cv.addEventListener('pointermove', hover); cv.addEventListener('pointerdown', hover);
+    cv.addEventListener('pointerleave', function () { if (heatSel.hl >= 0) { heatSel.hl = -1; paintHeat(); } });
+    cv.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') setTimeout(function () { if (heatSel.hl >= 0) { heatSel.hl = -1; paintHeat(); } }, 2500); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if ($('heat') === cv) { boardCache.key = ''; paintHeat(); } });
   }
 
   // ----- Tooltip (gilt für alle Diagramme: Elemente mit data-tip) -----
-  var tipEl = $('tip'), tipHost = null, tipTimer = 0;
+  var tipEl = $('tip'), tipHost = null, tipTxt = '', tipTimer = 0;
   function tipHide() { if (!tipEl) return; tipEl.classList.add('hidden'); if (tipHost) { tipHost.classList.remove('on'); tipHost = null; } }
   function tipShow(host, x, y) {
-    if (host !== tipHost) {
-      if (tipHost) tipHost.classList.remove('on');
-      tipHost = host; host.classList.add('on');
-      var parts = host.getAttribute('data-tip').split('\n'), b = document.createElement('b');
+    var txt = host.getAttribute('data-tip');
+    if (host !== tipHost || txt !== tipTxt) {
+      if (tipHost && tipHost !== host) tipHost.classList.remove('on');
+      tipHost = host; tipTxt = txt; host.classList.add('on');
+      var parts = txt.split('\n'), b = document.createElement('b');
       tipEl.textContent = ''; b.textContent = parts[0]; tipEl.appendChild(b);
       if (parts[1]) { var sp = document.createElement('span'); sp.textContent = parts.slice(1).join(' · '); tipEl.appendChild(sp); }
     }
@@ -761,7 +840,7 @@
     var id = btn.id, ds = btn.dataset;
     if (ds.period) { statsPeriod = ds.period; return renderStats(); }
     if (ds.tab) { statsTab = ds.tab; renderStats(); return keepTabsInView(); }
-    if (ds.hview) { heatView = ds.hview; return renderStats(); }
+    if (ds.hmode) { heatMode = ds.hmode; return renderStats(); }
     if (ds.hpos != null) { heatPos = +ds.hpos; return renderStats(); }
     if (ds.gdel) {
       if (confirm('Dieses Spiel löschen? Es fließt dann nicht mehr in die Statistik ein.')) { store.removeGame(ds.gdel); renderStats(); }
@@ -789,7 +868,9 @@
   });
   $('statsBody').addEventListener('change', function (e) {
     if (e.target.id === 'cmpSel') { cmpMetric = e.target.value; renderStats(); }
-    else if (e.target.id === 'heatDots') { heatDots = e.target.checked; renderStats(); }
+    else if (e.target.id === 'heatSpread') { heatSpread = e.target.checked; renderStats(); }
+    else if (e.target.id === 'heatGameSel') { heatGame = e.target.value; renderStats(); }
+    else if (e.target.id === 'heatZoomSel') { heatZoom = e.target.value; renderStats(); }
     else if (e.target.id === 'importFile') {
       var f = e.target.files && e.target.files[0]; if (!f) return;
       var r = new FileReader();

@@ -118,35 +118,13 @@
     }).join('') + '</div>';
   }
 
-  // ---------- Scheibe mit Treffern je Feld ----------
-  // o: {sectors:[20,1,18,...], counts:{zahl:anzahl, 25:bull}, bull50, label}
-  function board(o) {
-    var sec = o.sectors, cnt = o.counts || {}, R0 = 24, R1 = 100, i, tot = 0, mx = 0;
-    sec.forEach(function (n) { var c = cnt[n] || 0; tot += c; if (c > mx) mx = c; });
-    var b25 = cnt[25] || 0, b50 = o.bull50 || 0; tot += b25 + b50;
-    mx = Math.max(mx, b25, b50, 1);
-    var pc = function (c) { return tot ? Math.round(c / tot * 1000) / 10 : 0; };
-    var s = svgOpen(240, 240, o.label).replace('viewBox="0 0 240 240"', 'viewBox="-120 -120 240 240"') + '<circle r="102" class="bd-bg"/>';
-    var P = function (r, a) { var t = a * Math.PI / 180; return f(r * Math.sin(t)) + ' ' + f(-r * Math.cos(t)); };
-    for (i = 0; i < sec.length; i++) {
-      var n = sec[i], c = cnt[n] || 0, a0 = i * 18 - 9, a1 = a0 + 18, am = i * 18, op = c ? 0.16 + 0.84 * c / mx : 0;
-      s += '<g class="sec-w" data-tip="' + e(c + (c === 1 ? ' Treffer' : ' Treffer') + ' (' + de(pc(c), 1) + ' %)\nFeld ' + n) + '">' +
-        '<path class="wedge" d="M' + P(R0, a0) + 'L' + P(R1, a0) + 'A' + R1 + ' ' + R1 + ' 0 0 1 ' + P(R1, a1) + 'L' + P(R0, a1) + 'A' + R0 + ' ' + R0 + ' 0 0 0 ' + P(R0, a0) + 'Z"/>' +
-        '<path class="wedge-fill" style="fill-opacity:' + f(op) + '" d="M' + P(R0, a0) + 'L' + P(R1, a0) + 'A' + R1 + ' ' + R1 + ' 0 0 1 ' + P(R1, a1) + 'L' + P(R0, a1) + 'A' + R0 + ' ' + R0 + ' 0 0 0 ' + P(R0, a0) + 'Z"/>' +
-        '<text class="bv" x="' + P(86, am).split(' ')[0] + '" y="' + (parseFloat(P(86, am).split(' ')[1]) + 4) + '" text-anchor="middle">' + n + '</text></g>';
-    }
-    s += '<g data-tip="' + e(b25 + ' Treffer (' + de(pc(b25), 1) + ' %)\nBull 25') + '"><circle class="wedge" r="' + R0 + '"/><circle class="wedge-fill" r="' + R0 + '" style="fill-opacity:' + f(b25 ? 0.16 + 0.84 * b25 / mx : 0) + '"/></g>' +
-      '<g data-tip="' + e(b50 + ' Treffer (' + de(pc(b50), 1) + ' %)\nBullseye') + '"><circle class="wedge" r="10"/><circle class="wedge-fill" r="10" style="fill-opacity:' + f(b50 ? 0.16 + 0.84 * b50 / mx : 0) + '"/></g>';
-    return s + '</svg>';
-  }
-
   // ---------- Werte als Tabelle ----------
   function table(headers, rows) {
     return '<details class="tbl"><summary>Werte als Tabelle</summary><table class="cmp"><tr>' + headers.map(function (x, k) { return '<th' + (k ? '' : '') + '>' + e(x) + '</th>'; }).join('') + '</tr>' +
       rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + e(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></details>';
   }
 
-  var api = { line: line, columns: columns, stacked: stacked, ranking: ranking, board: board, table: table, niceTicks: niceTicks, esc: e };
+  var api = { line: line, columns: columns, stacked: stacked, ranking: ranking, table: table, niceTicks: niceTicks, esc: e };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCharts = api;
 })(typeof self !== 'undefined' ? self : this);
