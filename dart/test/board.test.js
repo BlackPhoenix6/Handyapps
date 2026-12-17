@@ -84,5 +84,13 @@ for (const [name, proj, rot, light] of cases) {
   const hand = base.data.slice(); for (let y = 100; y < 260; y++) for (let x = 200; x < 360; x++) { const o = 4 * (y * W + x); hand[o] = 190; hand[o + 1] = 150; hand[o + 2] = 130; }
   const ah = C.alignBoard(hand, W, H, f.points);
   assert(Math.max(...ah.points.map((p, i) => Math.hypot(p.x - f.points[i].x, p.y - f.points[i].y))) < 3, 'Hand: Raster bleibt stehen');
+  // Handy ganz von der Scheibe weggedreht: nur Wand im Bild
+  const wall = base.data.slice(); for (let i = 0; i < wall.length; i += 4) { const n = (i * 2654435761 >>> 0) % 17; wall[i] = 214 + n; wall[i + 1] = 206 + n; wall[i + 2] = 190 + n; }
+  const aw = C.alignBoard(wall, W, H, f.points), rw = C.boardFit(wall, W, H, f.points) / s0;
+  if (process.env.DBG) console.log('Wand: Passung', rw.toFixed(2), 'Raster bewegt', Math.max(...aw.points.map((p, i) => Math.hypot(p.x - f.points[i].x, p.y - f.points[i].y))).toFixed(1), 'Nachführ-Passung', (aw.score / s0).toFixed(2));
+  if (process.env.DBG) console.log('Hand: Passung', (C.boardFit(hand, W, H, f.points) / s0).toFixed(2));
+  // app.js warnt, wenn das Raster stehen bleibt und die Passung unter 40 % fällt: Wand ja, Hand nein
+  assert(rw < 0.4, 'Wand: Passung unter 40 %');
+  assert(C.boardFit(hand, W, H, f.points) / s0 > 0.4, 'Hand: Passung über 40 %, keine Warnung');
   console.log('Kamerabewegung: Erkennung und Nachführen ok');
 }

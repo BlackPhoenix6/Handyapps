@@ -40,6 +40,7 @@ Die App prüft im Ruhezustand alle paar Sekunden, ob das Raster noch zum Farbmus
 - Große Verschiebung: Die Scheibe wird neu gesucht (nur wenn beim Einmessen die 20 automatisch oben erkannt wurde).
 - Klappt das nicht: Warnung „Kamera wurde bewegt“ mit Knopf **Einmessen**; bis dahin werden keine Würfe erkannt (Eintippen geht weiter).
 - Eine Hand oder ein Schatten über der Scheibe löst keine Neu-Einmessung aus.
+- Ist die Scheibe gar nicht mehr im Bild (Handy weggedreht), erscheint nach wenigen Sekunden „Die Scheibe ist nicht im Bild“. Sobald die Kamera wieder auf die Scheibe zeigt, verschwindet die Warnung von selbst.
 
 ## Spieler & Statistik
 - Spieler legst du auf dem Startbildschirm an und tippst sie in Wurfreihenfolge an. Sie bleiben im Browser gespeichert.

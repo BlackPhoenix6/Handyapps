@@ -925,10 +925,14 @@
     align.next = now + 2500;
     var data = grabRGBA(), old = ptsDet(), s = C.boardFit(data, DW, DH, old);
     if (align.ref == null) { align.ref = s; saveCal(); return; }
-    if (s >= align.ref * 0.85) { align.bad = 0; if (align.lost) { align.lost = false; clearWarn(); setStatus('Bereit – wirf!'); } return; }
+    if (s >= align.ref * 0.85) { align.bad = 0; if (align.lost) { align.lost = false; det.rebase = true; clearWarn(); setStatus('Bereit – wirf!'); } return; }
     if (++align.bad < 2) return;                          // erst bei zwei Messungen hintereinander
     var a = C.alignBoard(data, DW, DH, old);
-    if (maxMove(a.points, old) < 2.5) { return; }          // Raster blieb stehen: Hand oder Schatten, keine Bewegung
+    if (maxMove(a.points, old) < 2.5) {                    // Raster blieb stehen
+      // Fast keine Passung mehr: Die Scheibe ist gar nicht im Bild (Handy weggedreht). Eine Hand senkt die Passung nur auf rund 75 %.
+      if (s < align.ref * 0.4) { align.lost = true; setStatus('Scheibe nicht im Bild'); warn('Die Scheibe ist nicht im Bild. Richte die Kamera wieder auf die Scheibe aus, dann geht es von selbst weiter.', true); }
+      return;                                              // sonst Hand oder Schatten: nichts tun
+    }
     if (a.score >= align.ref * 0.8) { adopt(a.points, Math.max(a.score, align.ref * 0.9)); setStatus('Kamera war bewegt – neu eingemessen'); clearWarn(); return; }
     if (align.up) {                                        // große Bewegung: Scheibe komplett neu suchen
       var f = C.findBoard(data, DW, DH);
