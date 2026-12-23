@@ -362,3 +362,4 @@ label.chk{flex-direction:row;align-items:center;gap:10px;min-height:44px;font-si
 .vpick>div{display:flex;gap:8px;margin-top:8px}
 .vpick select{flex:1;min-width:0;margin:0}
 .vpick button{flex:none;width:auto}
+.vpick small{display:block;margin-top:8px;color:var(--dim);font-size:13px}

@@ -34,6 +34,20 @@ for (const g of [X.TALK.all, X.TALK.fav]) for (const k in g) for (const t of g[k
 let last = null;
 for (let i = 0; i < 60; i++) { const ds = [D(1, 1), D(1, 1), D(1, 1)], c = X.comment(C.evaluateTurn(501, ds, true), ds, 501, 'Birgit', true); assert(!/[{}]/.test(c.text)); assert.notStrictEqual(c.text, last); last = c.text; }
 
+// Zu jedem Spruch gibt es eine Aufnahme, und das Tonpaket ist vollständig
+const fs = require('fs'), V = __dirname + '/../voice/', map = JSON.parse(fs.readFileSync(V + 'clips.json')), size = fs.statSync(V + 'clips.bin').size;
+for (const n of ['Birgit', 'Renate']) {
+  assert(map[n + ' ist dran!']);
+  for (const g of [X.TALK.all, X.TALK.fav]) for (const k in g) for (const t of g[k]) for (const c of X.clips(t, n, 60)) assert(map[c], c);
+}
+for (const g of [X.TALK.all, X.TALK.fav]) for (const k in g) for (const t of g[k]) assert(map['b:' + X.clips(t, 'Birgit', 60).pop()], 'Birgit: ' + t);
+const sums = new Set(), single = [0, 25, 50]; for (let i = 1; i <= 20; i++) single.push(i, 2 * i, 3 * i);
+for (const a of single) for (const b of single) for (const c of single) sums.add(a + b + c);
+for (const p of sums) if (p !== 180) assert(map[p], 'Zahl ' + p);
+assert(Object.values(map).every(([o, l]) => l > 500 && o + l <= size));
+// andere Spieler bekommen nur Sprüche, die aufgenommen sind
+for (let i = 0; i < 40; i++) { const ds = [D(3, 20), D(3, 20), D(1, 1)], c = X.comment(C.evaluateTurn(501, ds, true), ds, 501, 'Zoe', true, { can: l => l.every(q => map[q]) }); assert(c.clip.every(q => map[q]), c.text); }
+
 const s = X.logSummary([{ kind: 'dart', found: 'S20' }, { kind: 'dart', found: 'S20', fix: { to: 'T20' }, img: {} }, { kind: 'dart', found: 'S20', fix: { to: 'S20' } }, { kind: 'unsure', fix: { to: 'S1' } }]);
 assert.deepStrictEqual(s, { darts: 3, wrong: 1, missed: 1, images: 1 });
 console.log('Kommentar-, Sprach- und Protokoll-Tests bestanden');

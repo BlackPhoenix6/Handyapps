@@ -350,7 +350,7 @@
     det.rebase = true; det.prev = null; det.changed = false; det.turnStart = true; clearTurnState(); hideAlt();
     show('game'); render();
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
-    say('Spiel startet. ' + players[0].name + ' beginnt.');
+    say([{ text: 'Das Spiel startet!', clip: ['Das Spiel startet!'] }, turnCall()]);
   }
   function turnRecord(p, t, bust) {
     return { p: p.id, s: t.start, d: t.darts.map(function (d) { return [d.m, d.n, d.x == null ? null : d.x, d.y == null ? null : d.y]; }), b: bust ? 1 : 0 };
@@ -465,7 +465,8 @@
     if (ev().done) return;
     turn.darts.push(d); render();
     var e = ev();
-    var c = $('talk').checked ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won ? 'Gewonnen!' : e.bust ? 'Überworfen' : String(d.pts);
+    var c = $('talk').checked ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won || e.bust ? { text: e.won ? 'Gewonnen!' : 'Überworfen!', clip: [e.won ? 'Gewonnen!' : 'Überworfen!'] } : String(d.pts);
+    if (c) c.clip = ownVoice(c.clip, players[cur].name);
     // „Überworfen“ und „Gewonnen“ stecken schon im Kommentar
     say(!c ? [basis] : e.won || e.bust ? [c] : [basis, c], listenSoon);
     if (c) showTalk(c); else hideTalk();
@@ -498,9 +499,10 @@
     return {
       hist: history.filter(function (h) { return h.players[h.cur].id === id; }).map(function (h) { var q = C.evaluateTurn(h.start, h.darts, dbl); return q.bust ? 0 : h.start - q.rem; }),
       rivals: players.filter(function (p, i) { return i !== cur; }).map(function (p) { return p.rem; }),
-      out: !!SD.checkout(e.rem, 3, dbl), dbl: dbl
+      out: !!SD.checkout(e.rem, 3, dbl), dbl: dbl, can: hasClips
     };
   }
+  function turnCall() { var t = players[cur].name + ' ist dran!'; return { text: t, clip: ownVoice([t], players[cur].name) }; }
   function nextTurn(auto) {
     stopListen(); keepGood(); log.trim();
     var e = ev(), was = players[cur], had = turn.darts.length, short = !e.done;
@@ -519,7 +521,7 @@
     lastTip = null; det.rebase = true; det.changed = false;
     det.turnStart = true; clearTurnState(); hideAlt();
     render(); drawOverlay();
-    say(players[cur].name);
+    say(turnCall());
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
     if (auto && short) note('Bei ' + was.name + (had === 1 ? ' wurde nur 1 Wurf' : ' wurden nur ' + had + ' Würfe') + ' erkannt. Fehlt einer? „Zurück“ und nachtragen.');
   }
@@ -1115,7 +1117,7 @@
     var d = p.remove ? null : C.dart(p.m, p.n), was = turn.darts[i].label;
     heardNow = texts; fixDart(i, d, 'Sprache'); heardNow = null;
     note('Wurf ' + (i + 1) + ': ' + was + (d ? ' durch ' + d.label + ' ersetzt.' : ' gelöscht.'));
-    say(d ? 'Korrigiert. ' + d.pts : 'Gelöscht');
+    say(d ? [{ text: 'Korrigiert.', clip: ['Korrigiert.'] }, String(d.pts)] : { text: 'Gelöscht.', clip: ['Gelöscht.'] });
   }
 
   // ---------- Ansage ----------
@@ -1126,29 +1128,61 @@
     function rank(v) { return (/natural|neural|premium|enhanced|erweitert/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1); }
     voices = (speechSynthesis.getVoices() || []).filter(function (v) { return /^de/i.test(v.lang); }).sort(function (a, b) { return rank(b) - rank(a); });
     var box = $('voicePick'), want = ls.getItem('dart.sayVoice') || '';
-    box.innerHTML = '<option value="">Automatisch</option>' + voices.map(function (v) { return '<option value="' + esc(v.voiceURI) + '">' + esc(v.name) + (v.localService ? '' : ' (online)') + '</option>'; }).join('');
-    box.value = voices.some(function (v) { return v.voiceURI === want; }) ? want : '';
+    box.innerHTML = '<option value="">Aufnahme (elevenlabs.io)</option><option value="auto">Gerät, automatisch</option>' + voices.map(function (v) { return '<option value="' + esc(v.voiceURI) + '">' + esc(v.name) + (v.localService ? '' : ' (online)') + '</option>'; }).join('');
+    box.value = want === 'auto' || voices.some(function (v) { return v.voiceURI === want; }) ? want : '';
   }
   loadVoices();
   if ('speechSynthesis' in window && speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', loadVoices);
   $('voicePick').onchange = function () { ls.setItem('dart.sayVoice', this.value); };
-  $('voiceTry').onclick = function () { say(['60', { text: 'Triple! Einmal mit Sahne, bitte.', mood: X.mood('triple') }, { text: '26. Der Klassiker, den keiner bestellt hat.', mood: X.mood('klassiker') }], null, true); };
-  // parts: Text oder Liste aus Texten und Kommentaren {text, mood}. then läuft nach dem letzten Teil
-  function say(parts, then, force) {
-    if (!(soundOn || force) || !('speechSynthesis' in window)) { if (then) then(); return; }
-    try {
-      speechSynthesis.cancel();
-      var want = $('voicePick').value, v = voices.filter(function (q) { return q.voiceURI === want; })[0] || voices[0];
-      say.u = [].concat(parts).map(function (p, i, l) {   // Verweise halten, sonst kommt onend manchmal nicht
-        var u = new SpeechSynthesisUtterance(p.text || p); u.lang = 'de-DE'; if (v) u.voice = v;
-        if (p.mood) { u.rate = p.mood.r; u.pitch = p.mood.p; }
-        if (then && i === l.length - 1) u.onend = then;
-        return u;
-      });
-      say.u.forEach(function (u) { speechSynthesis.speak(u); });
-    } catch (e) {}
+  $('voiceTry').onclick = function () { say(['60', { text: 'Triple! Einmal mit Sahne, bitte.', clip: ['Triple! Einmal mit Sahne, bitte.'], mood: X.mood('triple') }, { text: '26. Solide wie ein Käsebrot.', clip: ['26', 'Solide wie ein Käsebrot.'], mood: X.mood('mittel') }], null, true); };
+  // ----- Aufgenommene Stimme: voice/clips.bin enthält alle MP3s hintereinander, clips.json sagt, wo welcher Text liegt -----
+  var clip = { map: null, bin: null, ctx: null, buf: {}, src: null }, sayNr = 0;
+  Promise.all([fetch('voice/clips.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }), fetch('voice/clips.bin').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); })])
+    .then(function (r) { clip.map = r[0]; clip.bin = r[1]; }).catch(function () {});   // ohne Aufnahmen spricht die Gerätestimme
+  // Browser erlauben Ton erst nach einem Tippen
+  document.addEventListener('click', function () {
+    try { if (!clip.ctx) clip.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (clip.ctx.state === 'suspended') clip.ctx.resume(); } catch (e) {}
+  }, true);
+  // Kommentare zu Birgit spricht eine tiefe Frauenstimme. Deren Clips heißen „b:“ + Text, Zahlen bleiben beim Ansager
+  var OWN_VOICE = { Birgit: 'b:' };
+  function ownVoice(keys, name) {
+    var pre = OWN_VOICE[name];
+    return !pre || !keys || !clip.map ? keys : keys.map(function (k) { return clip.map[pre + k] ? pre + k : k; });
   }
-  $('btnSound').onclick = function () { soundOn = !soundOn; this.classList.toggle('muted', !soundOn); this.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); };
+  function hasClips(keys) { return !!(clip.bin && clip.ctx && $('voicePick').value === '' && keys && keys.every(function (k) { return Object.prototype.hasOwnProperty.call(clip.map, k); })); }
+  function decode(k) {
+    var at = clip.map[k];
+    return clip.buf[k] ? Promise.resolve(clip.buf[k]) : clip.ctx.decodeAudioData(clip.bin.slice(at[0], at[0] + at[1])).then(function (b) { clip.buf[k] = b; return b; });
+  }
+  function playClips(keys, nr, done) {
+    Promise.all(keys.map(decode)).then(function (bufs) {
+      (function next(i) {
+        if (nr !== sayNr) return;
+        if (i >= bufs.length) { clip.src = null; done(); return; }
+        var q = clip.ctx.createBufferSource(); q.buffer = bufs[i]; q.connect(clip.ctx.destination); q.onended = function () { next(i + 1); };
+        clip.src = q; q.start();
+      })(0);
+    }).catch(function () { if (nr === sayNr) done(); });
+  }
+  function speakText(p, nr, done) {
+    if (!('speechSynthesis' in window)) { done(); return; }
+    var want = $('voicePick').value, v = voices.filter(function (q) { return q.voiceURI === want; })[0] || voices[0], u = new SpeechSynthesisUtterance(p.text || p);
+    u.lang = 'de-DE'; if (v) u.voice = v; if (p.mood) { u.rate = p.mood.r; u.pitch = p.mood.p; }
+    u.onend = function () { if (nr === sayNr) done(); };
+    say.u = u; speechSynthesis.speak(u);   // Verweis halten, sonst kommt onend manchmal nicht
+  }
+  function hush() { sayNr++; try { if ('speechSynthesis' in window) speechSynthesis.cancel(); if (clip.src) clip.src.stop(); } catch (e) {} clip.src = null; return sayNr; }
+  // parts: Text oder Liste aus Texten und {text, clip, mood}. Zahlen sind selbst ein Clip. then läuft nach dem letzten Teil
+  function say(parts, then, force) {
+    if (!(soundOn || force)) { if (then) then(); return; }
+    var nr = hush(), l = [].concat(parts);
+    (function next(i) {
+      if (i >= l.length) { if (then) then(); return; }
+      var p = l[i], keys = p.clip || [String(p)], go = function () { next(i + 1); };
+      try { if (hasClips(keys)) playClips(keys, nr, go); else speakText(p, nr, go); } catch (e) {}
+    })(0);
+  }
+  $('btnSound').onclick = function () { soundOn = !soundOn; if (!soundOn) hush(); this.classList.toggle('muted', !soundOn); this.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); };
 
   // ---------- Erkennung ----------
   // Bei ruhigem Bild mehrere Kamerabilder mitteln, das drückt das Rauschen bei wenig Licht

@@ -4,47 +4,47 @@
   'use strict';
 
   // ---------- Kommentare ----------
-  // {n} = Name, {p} = Punkte der Aufnahme, {r} = Rest. fav = Spieler mit mehr und frecheren Kommentaren (bekommen beide Listen)
+  // {n} = Name, {p} = Punkte der Aufnahme. „all“ kommt ohne Namen aus, „fav“ gilt zusätzlich für Spieler mit mehr Kommentaren.
+  // {p} steht nur ganz vorn: Die Zahl ist ein eigener Clip. Neue oder geänderte Texte haben keine Aufnahme, dann spricht die Gerätestimme.
   var TALK = {
     all: {
-      max: ['180! Mehr geht nicht, {n}!', 'Hundertachtzig! {n}, das war perfekt!', '180! Ruft jemand beim Fernsehen an?'],
-      super: ['{p} Punkte, stark, {n}!', '{p}! Ich brauche kurz einen Stuhl.', '{n} dreht auf: {p}!', '{p}! Wer hat {n} denn heute geölt?', '{p} Punkte! Die Scheibe bittet um Gnade.'],
-      gut: ['Schöne {p}, {n}.', '{p}! Das hätte ich genauso geworfen, wenn ich Arme hätte.', 'Sauber geworfen, {n}!', '{p}. {n} hat Zielwasser getrunken.', '{p} Punkte, und dabei noch gut ausgesehen.'],
-      mittel: ['{p}. Solide wie ein Käsebrot.', '{p} Punkte. Kann man machen.', '{p}. Kein Feuerwerk, aber eine Wunderkerze.', '{p}. {n} sammelt fleißig Kleingeld.', '{p}. Der Steuerberater wäre zufrieden.', '{p} Punkte. Beamtendarts, {n}.'],
-      schlecht: ['{p} Punkte. Abhaken, {n}.', '{p}. Die Scheibe hat sich weggeduckt, ich habe es gesehen.', '{p}. Das behalten wir für uns, {n}.', '{p} Punkte. Jeder Pfeil ein Einzelschicksal.'],
-      nullrunde: ['Null Punkte. Respekt, das muss man erst mal schaffen.', 'Drei Pfeile, null Punkte. {n} spart sich das Beste auf.', 'Null. Die Scheibe ist unverletzt.'],
-      klassiker: ['26! Das Frühstück ist serviert, {n}.', '26. Der Klassiker, den keiner bestellt hat.', '26! Zwanzig, fünf, eins, meins.'],
-      drilling: ['Dreimal dasselbe Feld! {n} hat da wohl gemietet.', 'Alle drei ins gleiche Feld. Da wohnt jetzt jemand.'],
-      serie: ['Schon wieder {p}! Ist {n} noch zu stoppen?', '{p}! Das ist kein Lauf mehr, das ist ein Marathon.'],
-      comeback: ['{p}! Na also, {n} ist aufgewacht!', '{p}! Eben noch Kreisliga, jetzt Weltklasse.'],
-      fuehrung: ['{n} übernimmt die Führung!', 'Führungswechsel! {n} zieht vorbei und winkt.'],
-      finish: ['Noch {r}. {n} riecht das Finish!', '{r} Rest. Jetzt wird es ernst, {n}.', 'Rest {r}. Bitte anschnallen!'],
-      doppel: ['Uh, das Doppel zickt!', 'Das Doppel war doch genau da!', 'Knapp! Das Doppel spielt schwer zu kriegen.'],
-      bust: ['Zu viel des Guten, {n}. Überworfen!', 'Überworfen! Gierig, {n}, ganz gierig.', 'Überworfen. Das Konto ist überzogen, {n}.'],
-      bull: ['Mitten ins Schwarze, {n}! Also ins Rote.', 'Bullseye! Olé!', 'Bullseye! Das hat sogar der Pfeil nicht erwartet.'],
-      triple: ['Triple! Stark, {n}!', 'Der saß!', 'Triple! Einmal mit Sahne, bitte.', 'Zack, Triple!'],
+      max: ['Hundertachtzig! Mehr geht nicht!', 'Hundertachtzig! Ruft jemand beim Fernsehen an?'],
+      super: ['{p}! Ich brauche kurz einen Stuhl.', '{p}! Die Scheibe bittet um Gnade!', '{p}! Was für eine Aufnahme!'],
+      gut: ['{p}! Sauber geworfen!', '{p}! Das hätte ich genauso geworfen, wenn ich Arme hätte.', '{p}! Da hat jemand Zielwasser getrunken.', '{p}! Und dabei noch gut ausgesehen.'],
+      mittel: ['{p}. Solide wie ein Käsebrot.', '{p}. Kann man machen.', '{p}. Kein Feuerwerk, aber eine Wunderkerze.', '{p}. Der Steuerberater wäre zufrieden.', '{p}. Beamtendarts.', '{p}. Kleinvieh macht auch Mist.'],
+      schlecht: ['{p}. Abhaken, weitermachen.', '{p}. Die Scheibe hat sich weggeduckt, ich habe es gesehen.', '{p}. Das behalten wir für uns.', '{p}. Jeder Pfeil ein Einzelschicksal.'],
+      nullrunde: ['Null Punkte. Respekt, das muss man erst mal schaffen.', 'Null. Die Scheibe ist unverletzt.'],
+      klassiker: ['Sechsundzwanzig! Das Frühstück ist serviert.', 'Sechsundzwanzig. Der Klassiker, den keiner bestellt hat.'],
+      drilling: ['Dreimal dasselbe Feld! Da wohnt jetzt jemand.', 'Alle drei ins gleiche Feld! Stell doch gleich ein Sofa rein.'],
+      serie: ['{p}! Schon wieder! Wer soll das noch stoppen?', '{p}! Das ist kein Lauf mehr, das ist ein Marathon!'],
+      comeback: ['{p}! Na also, aufgewacht!', '{p}! Eben noch Kreisliga, jetzt Weltklasse!'],
+      fuehrung: ['Führungswechsel! Einmal winken, bitte!', 'Neue Führung! Schnell, macht ein Foto!'],
+      finish: ['Das Finish ist in Reichweite. Jetzt wird es ernst.', 'Ich rieche ein Finish. Bitte anschnallen!'],
+      doppel: ['Uh, das Doppel zickt!', 'Knapp! Das Doppel spielt schwer zu kriegen.'],
+      bust: ['Überworfen! Gierig, ganz gierig.', 'Überworfen. Das Konto ist überzogen.', 'Zu viel des Guten. Überworfen!'],
+      bull: ['Bullseye! Olé!', 'Bullseye! Das hat sogar der Pfeil nicht erwartet.'],
+      triple: ['Triple! Der saß!', 'Triple! Einmal mit Sahne, bitte.', 'Zack, Triple!'],
       miss: ['Der ging ins Grüne.', 'Daneben. Der Pfeil wollte die Aussicht genießen.', 'Null. Aber mit Stil.'],
-      win: ['Gewonnen! Glückwunsch, {n}!', 'Spiel, Satz und Sieg für {n}!', 'Gewonnen! {n}, der Applaus gehört dir!']
+      win: ['Gewonnen! Glückwunsch!', 'Gewonnen! Der Applaus gehört dir!', 'Spiel, Satz und Sieg!']
     },
     fav: {
-      max: ['180! {n}, ab zur Weltmeisterschaft!', 'Hundertachtzig! {n}, das glaubt dir morgen keiner!'],
-      super: ['{p}! {n}, hast du heimlich geübt?', '{p} Punkte! {n}, die anderen werden nervös.', 'Achtung, {n} ist im Turniermodus: {p}!', '{p}! {n}, Autogramme gibt es nach dem Spiel.'],
-      gut: ['{p}! {n}, das sah richtig nach Profi aus.', '{n}, bitte genau so weitermachen!', '{p}! Da staunt die Scheibe, {n}.', '{p}! {n}, soll ich schon mal den Pokal polieren?'],
-      mittel: ['{p}. {n}, da schlummert noch was.', '{p}. {n} lockt die anderen in die Falle.', '{p} Punkte. {n} spielt heute mit angezogener Handbremse.', '{p}. {n}, dafür gibt es ein halbes Bienchen.'],
-      schlecht: ['{p} Punkte. {n}, die Scheibe ist die runde da vorne.', '{p}. {n}, das war bestimmt Taktik.', '{p}. {n}, der Wind kam von der Seite, oder?', '{n}, die Pfeile müssen noch warm werden. {p} Punkte.', '{p}. {n}, mit geschlossenen Augen war das super.'],
-      nullrunde: ['Null! {n}, heute ist wohl Tag der offenen Wand.', 'Null Punkte. {n}, wir zählen auch die gute Absicht. Also fast.'],
-      klassiker: ['26! {n}, das Übliche? Kommt sofort.'],
-      drilling: ['Dreimal dasselbe Feld! {n}, stell doch gleich ein Sofa rein.'],
-      serie: ['{p}! {n}, langsam wird es den anderen unangenehm.'],
+      max: ['Hundertachtzig! {n}, das glaubt dir morgen keiner!'],
+      super: ['{p}! {n}, hast du heimlich geübt?', '{p}! {n}, Autogramme gibt es nach dem Spiel!'],
+      gut: ['{p}! {n}, das sah richtig nach Profi aus!', '{p}! {n}, soll ich schon mal den Pokal polieren?'],
+      mittel: ['{p}. {n}, da schlummert noch was.', '{p}. {n}, dafür gibt es ein halbes Bienchen.'],
+      schlecht: ['{p}. {n}, die Scheibe ist die runde da vorne.', '{p}. {n}, der Wind kam von der Seite, oder?', '{p}. {n}, mit geschlossenen Augen war das super.'],
+      nullrunde: ['Null! {n}, heute ist wohl Tag der offenen Wand.'],
+      klassiker: ['Sechsundzwanzig! {n}, das Übliche? Kommt sofort.'],
+      drilling: [], serie: ['{p}! {n}, langsam wird es den anderen unangenehm.'],
       comeback: ['{p}! {n}, wo warst du denn die letzte Runde?'],
-      fuehrung: ['{n} führt! Schnell, macht ein Foto!'],
-      finish: ['Noch {r}! {n}, ganz ruhig, einfach atmen.'],
+      fuehrung: ['{n} führt! Das muss in die Zeitung!'],
+      finish: ['{n}, das Finish wartet. Ganz ruhig, einfach atmen.'],
       doppel: ['{n}, das Doppel hat dich nur geneckt.'],
-      bust: ['{n}, zu viel Schwung! Überworfen.', 'Überworfen. {n} macht es gern spannend.'],
-      bull: ['Bullseye! {n}, wo kam der denn her?', 'Mitten rein! {n} braucht keine Brille.', 'Bullseye! {n}, den bitte einrahmen.'],
-      triple: ['Triple! {n}, das war doch Absicht?', 'Uiuiui, {n}, ein Triple!', '{n} trifft das Triple, als wäre es nichts.'],
-      miss: ['{n}, die Wand hat auch Gefühle.', 'Daneben. {n}, der zählt leider nur fürs Dekor.', 'Knapp vorbei ist auch vorbei, {n}.', '{n}, der Pfeil wollte wohl nach Hause.'],
-      win: ['{n} gewinnt! Eine Runde für alle!', 'Gewonnen! {n}, die Pokalvitrine ruft!', '{n} macht den Deckel drauf. Glückwunsch!']
+      bust: ['{n}, zu viel Schwung! Überworfen.'],
+      bull: ['Bullseye! {n}, wo kam der denn her?'],
+      triple: ['Triple! {n}, das war doch Absicht?', 'Uiuiui, {n}, ein Triple!'],
+      miss: ['{n}, die Wand hat auch Gefühle.', 'Knapp vorbei ist auch vorbei, {n}.', '{n}, der Pfeil wollte wohl nach Hause.'],
+      win: ['{n} gewinnt! Eine Runde für alle!', 'Gewonnen! {n}, die Pokalvitrine ruft!']
     }
   };
   // Tonfall je Anlass: r = Tempo, p = Tonhöhe
@@ -56,7 +56,7 @@
 
   /* Was ist nach diesem Wurf passiert? e = evaluateTurn, darts = Würfe der Aufnahme, start = Rest vorher.
      ctx: hist = Punkte der früheren Aufnahmen des Spielers, rivals = Restpunkte der Gegner, out = Rest ist in 3 Pfeilen möglich,
-     dbl = Spieler braucht ein Doppel, rnd. null = nichts Besonderes */
+     dbl = Spieler braucht ein Doppel, can(clips) = Aufnahme vorhanden, rnd. null = nichts Besonderes */
   function event(e, darts, start, fav, ctx) {
     ctx = ctx || {};
     var d = darts[darts.length - 1], p = start - e.rem, hist = ctx.hist || [], last = hist[hist.length - 1], rnd = ctx.rnd || Math.random;
@@ -85,16 +85,24 @@
     if (!d.pts) return fav || rnd() < 0.6 ? 'miss' : null;
     return null;
   }
+  // Clips, aus denen ein Kommentar besteht: Punktzahl als eigener Clip, dann der Rest
+  function clips(t, name, p) {
+    var m = /^\{p\}[.!] /.exec(t);
+    return (m ? [String(p)] : []).concat(t.slice(m ? m[0].length : 0).replace(/\{n\}/g, name));
+  }
   var recent = [];
   function comment(e, darts, start, name, fav, ctx) {
     ctx = ctx || {};
     var rnd = ctx.rnd || Math.random, k = event(e, darts, start, fav, ctx); if (!k) return null;
-    var pool = fav ? TALK.fav[k].concat(TALK.all[k]) : TALK.all[k], fresh = pool.filter(function (t) { return recent.indexOf(t) < 0; });
+    var pool = fav ? TALK.fav[k].concat(TALK.all[k]) : TALK.all[k], pts = start - e.rem;
+    // lieber einen Spruch, den die aufgenommene Stimme sprechen kann
+    if (ctx.can) { var rec = pool.filter(function (t) { return ctx.can(clips(t, name, pts)); }); if (rec.length) pool = rec; }
+    var fresh = pool.filter(function (t) { return recent.indexOf(t) < 0; });
     // alle schon gehört: von vorn, nur den letzten nicht direkt wiederholen
     if (!fresh.length) { var lastT = recent.filter(function (t) { return pool.indexOf(t) >= 0; }).pop(); recent = recent.filter(function (t) { return pool.indexOf(t) < 0 || t === lastT; }); fresh = pool.filter(function (t) { return t !== lastT; }); }
     var t = fresh[Math.floor(rnd() * fresh.length)];
     recent.push(t); if (recent.length > 40) recent.shift();
-    return { kind: k, mood: mood(k), text: t.replace(/\{n\}/g, name).replace(/\{p\}/g, String(start - e.rem)).replace(/\{r\}/g, String(e.rem)) };
+    return { kind: k, mood: mood(k), clip: clips(t, name, pts), text: t.replace(/\{n\}/g, name).replace(/\{p\}/g, String(start - e.rem)).replace(/\{r\}/g, String(e.rem)) };
   }
 
   // ---------- Gesprochene Korrektur ----------
@@ -182,7 +190,7 @@
     return { darts: darts.length, wrong: darts.filter(function (e) { return e.fix && e.fix.to !== e.found; }).length, missed: l.filter(function (e) { return e.kind !== 'dart' && e.fix; }).length, images: l.filter(function (e) { return e.img; }).length };
   }
 
-  var api = { TALK: TALK, mood: mood, event: event, comment: comment, parseCorrection: parseCorrection, KEY: KEY, createLog: createLog, logSummary: logSummary };
+  var api = { TALK: TALK, mood: mood, clips: clips, event: event, comment: comment, parseCorrection: parseCorrection, KEY: KEY, createLog: createLog, logSummary: logSummary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartExtras = api;
 })(typeof self !== 'undefined' ? self : this);
