@@ -65,6 +65,17 @@ Einzelne Würfe gibt es aus der alten App nicht. Verlauf, Treffer, Heatmap, Trip
 ## Wann wird gespeichert?
 Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browsers. Wurde ein Spiel ohne Sieger beendet, steht es unter „Statistik → Mehr“ als „offen“, dort lässt sich der Sieger nachtragen. Kann die App nicht speichern, zeigt sie im Spiel eine Warnung.
 
+## Online-Speicher (Firebase)
+Mit einer Google-Anmeldung gleicht die App Spieler, Spiele und alte Summen mit dem eigenen Konto ab. Der Browser speichert immer zuerst, deshalb läuft alles auch ohne Netz. Abgeglichen wird beim Öffnen, etwa 10 Sekunden nach einer Änderung, beim Wechsel in eine andere App und nach jedem Spiel. Kamerabilder und Protokoll bleiben auf dem Gerät.
+
+Einrichten:
+1. Firebase-Projekt anlegen (Tarif Spark, ohne Zahlungsdaten) und eine Web-App hinzufügen.
+2. Authentication: Anbieter Google einschalten, unter „Autorisierte Domains“ `blackphoenix6.github.io` eintragen.
+3. Firestore-Datenbank im Produktionsmodus anlegen und den Inhalt von `firestore.rules` als Regeln veröffentlichen.
+4. Die SDK-Konfiguration in `firebase-config.js` eintragen. Solange dort `null` steht, ist der Online-Speicher ausgeblendet.
+
+Die Werte in `firebase-config.js` sind öffentlich und kein Passwort. Geschützt sind die Daten durch die Anmeldung und `firestore.rules`: Jedes Konto kommt nur an die eigenen Einträge. Abgleich: `cloud.js`, Tests: `test/cloud.test.js`. `vendor/firebase.js` ist das gebündelte Firebase-SDK 13.5.1 (Apache 2.0), Bauanleitung in `tools/firebase-entry.js`.
+
 ## Wann ist die App bereit?
 Ein Wurf wird ausgewertet, sobald das Bild kurz ruhig ist. Dafür vergleicht die App gemittelte Kacheln (rund 1500 auf der Scheibe) statt einzelner Bildpunkte. Bildrauschen, Belichtungsautomatik und Streifen flackernder Lampen werden herausgerechnet, dauerndes leichtes Zittern gilt als Grundrauschen. „Bewegung…“ erscheint erst, wenn sich länger als etwa eine halbe Sekunde etwas vor der Scheibe bewegt.
 

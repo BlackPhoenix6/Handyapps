@@ -25,6 +25,8 @@
     function read(k, def) { try { var v = storage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
     function write(k, v) { try { storage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
     function newId(prefix) { return prefix + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); }
+    // Gelöschtes merken, damit es auch aus dem Online-Speicher verschwindet
+    function gone(keys) { if (keys.length) write('dart.gone', read('dart.gone', []).concat(keys).slice(-1000)); }
     var api = {
       players: function () { return read('dart.players', []); },
       addPlayer: function (name) {
@@ -49,7 +51,7 @@
       },
       // Spieler entfernen; deleteData=true löscht auch seine Würfe aus allen Spielen
       removePlayer: function (id, deleteData) {
-        write('dart.players', api.players().filter(function (p) { return p.id !== id; }));
+        write('dart.players', api.players().filter(function (p) { return p.id !== id; })); gone(['p:' + id]);
         var lg = read('dart.legacy', {}); if (lg[id]) { delete lg[id]; write('dart.legacy', lg); }
         if (read('dart.me', null) === id) write('dart.me', null);
         if (deleteData) {
@@ -58,7 +60,7 @@
             g.pl = g.pl.filter(function (x) { return x !== id; });
             if (g.w === id) g.w = null;
             return g;
-          }).filter(function (g) { return g.turns.length > 0; });
+          }).filter(function (g) { if (!g.turns.length) gone(['g:' + g.id]); return g.turns.length > 0; });
           write('dart.games', games);
         }
       },
@@ -70,7 +72,10 @@
         if (games.length > 400) games = games.slice(games.length - 400);
         return write('dart.games', games);
       },
-      removeGame: function (id) { write('dart.games', api.games().filter(function (g) { return g.id !== id; })); },
+      removeGame: function (id) {
+        var gs = api.games(), rest = gs.filter(function (g) { return g.id !== id; });
+        if (rest.length < gs.length) { write('dart.games', rest); gone(['g:' + id]); }
+      },
       // Sieger nachtragen, wenn ein Spiel nicht ordentlich beendet wurde
       setWinner: function (id, pid) {
         return write('dart.games', api.games().map(function (g) { if (g.id === id && g.pl.indexOf(pid) >= 0) { g.done = true; g.w = pid; } return g; }));

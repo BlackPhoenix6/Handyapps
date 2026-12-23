@@ -365,3 +365,5 @@ label.chk{flex-direction:row;align-items:center;gap:10px;min-height:44px;font-si
 .vpick small{display:block;margin-top:8px;color:var(--dim);font-size:13px}
 .gwin{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 0 12px}
 .gwin .pchip{min-height:44px}
+.mail{overflow-wrap:anywhere}
+#cloudHome .row{margin-top:12px}

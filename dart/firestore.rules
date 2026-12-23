@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Jeder sieht und ändert nur die Daten seines eigenen Kontos
+    match /users/{uid}/items/{item} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['j', 'del', 'u'])
+        && request.resource.data.j is string && request.resource.data.j.size() < 200000
+        && request.resource.data.del is bool && request.resource.data.u == request.time;
+    }
+  }
+}

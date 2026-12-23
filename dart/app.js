@@ -26,9 +26,10 @@
   var X = window.DartExtras, log = X.createLog(window.indexedDB, 1500, 25, 12), shots = [];
 
   // ---------- Speicher & Spieler ----------
+  var cloud = { on: !!(window.DartFirebaseConfig && window.DartCloud), ready: false, user: null, state: '', err: '', busy: null, again: 0, timer: null };
   var mem = {}, memStore = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } }, ls = memStore;
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
-  var store = DartStats.createStore(ls), selected = store.selection(), gameLog = null;
+  var store = DartStats.createStore({ getItem: function (k) { return ls.getItem(k); }, setItem: function (k, v) { ls.setItem(k, v); cloudTouch(); } }), selected = store.selection(), gameLog = null;
   var statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
   store.repairWins();
   // Bittet den Browser, die Daten bei Platzmangel nicht von selbst zu löschen
@@ -372,7 +373,7 @@
   $('btnNew').onclick = function () {
     if (phase === 'game') {
       if (!ev().won && !confirm('Spiel abbrechen? Bisherige Würfe bleiben in der Statistik.')) return;
-      saveGame(); gameLog = null;
+      saveGame(); gameLog = null; cloudSync(true);
     }
     stopListen(); hideTalk(); show('setup');
   };
@@ -518,7 +519,7 @@
     var e = ev(), was = players[cur], had = turn.darts.length, short = !e.done;
     if (e.won) {
       saveGame();
-      var wid = players[cur].id; gameLog = null;
+      var wid = players[cur].id; gameLog = null; cloudSync(true);
       show('setup'); openStats(wid); return;
     }
     // auch eine unvollständige Runde (z. B. weniger als 3 Pfeile) lässt sich beenden
@@ -767,10 +768,11 @@
     }).join('') + '</div>';
     h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
       '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich behält sie auch ein paar Bilder von Würfen, die stimmten. Alles bleibt auf diesem Handy, bis du die Datei selbst weitergibst.</p></div>';
+    if (cloud.on) h += sec('Online-Speicher') + '<div class="panel" data-cloud></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
       '<div class="row"><button id="renameBtn" class="ghost">' + ic('edit') + 'Umbenennen</button><button id="delBtn" class="ghost danger">' + ic('trash') + esc(c.pl.name) + ' löschen</button></div>' +
-      '<p class="hint">Alles liegt nur in diesem Browser. Mit „Sichern“ erzeugst du eine Datei als Backup, z. B. vor einem Handywechsel.</p></div>';
+      '<p class="hint">' + (cloud.user ? 'Deine Statistiken liegen in diesem Browser und in deinem Konto.' : 'Alles liegt nur in diesem Browser.') + ' Mit „Sichern“ erzeugst du eine Datei als Backup, z. B. vor einem Handywechsel.</p></div>';
     return h;
   }
 
@@ -789,6 +791,7 @@
     var fn = { ueber: tabOverview, verlauf: tabTrend, treffer: tabHits, heat: tabHeat, vergleich: tabCompare, mehr: tabMore }[statsTab] || tabOverview;
     body.innerHTML = h + '<div id="tabpanel" role="tabpanel">' + fn(c) + '</div>';
     if (postDraw) postDraw();
+    renderCloud();
     var pls = body.querySelector('.plist.scroll'), on = pls && pls.querySelector('.pchip.on');
     if (on) pls.scrollLeft = on.getBoundingClientRect().left - pls.getBoundingClientRect().left + pls.scrollLeft - (pls.clientWidth - on.offsetWidth) / 2;
   }
@@ -1016,6 +1019,82 @@
       r.readAsText(f);
     }
   });
+
+  // ---------- Online-Speicher (Firebase) ----------
+  // Der Browser speichert immer zuerst, der Abgleich läuft kurz danach im Hintergrund.
+  function cloudTouch() {
+    if (!cloud || !cloud.user) return;
+    if (!cloud.timer) cloud.timer = setTimeout(function () { cloudSync(false); }, 10000);
+  }
+  function cloudSync(pull) {
+    clearTimeout(cloud.timer); cloud.timer = null;
+    if (!cloud.user) return Promise.resolve();
+    if (cloud.busy) { cloud.again = cloud.again || (pull ? 2 : 1); if (pull) cloud.again = 2; return cloud.busy; }
+    var uid = cloud.user.uid, full = pull && !gameLog;
+    cloud.state = 'busy'; renderCloud();
+    // gameLog erneut prüfen: Ein inzwischen gestartetes Spiel darf nicht unter der Hand umgebaut werden
+    var go = function () { return cloud.sync.run(uid, full, function () { return !gameLog; }); };
+    cloud.busy = (navigator.locks ? navigator.locks.request('dart-sync', go) : go()).then(function (r) {
+      cloud.state = 'ok';
+      if (r.changed) { selected = store.selection(); renderPlayers(); if (!$('stats').classList.contains('hidden')) { if (!store.players().some(function (p) { return p.id === statsPid; })) openStats(null); else renderStats(); } }
+    }).catch(function (e) { cloud.state = 'err'; cloud.err = DartCloud.errorText(e); console.warn('Abgleich', e); }).then(function () {
+      cloud.busy = null; renderCloud();
+      if (cloud.again && cloud.state === 'ok') { var a = cloud.again; cloud.again = 0; return cloudSync(a === 2); }
+      cloud.again = 0;
+    });
+    return cloud.busy;
+  }
+  function cloudHtml(home) {
+    if (!cloud.ready) return '<p class="hint">' + (cloud.err ? esc(cloud.err) : 'Verbinde…') + '</p>';
+    if (!cloud.user) return '<p class="hint">Melde dich mit deinem Google-Konto an, dann bleiben Spieler und Statistiken auch erhalten, wenn du das Handy wechselst oder Browserdaten löschst.</p>' +
+      (cloud.err ? '<p class="err" role="alert">' + esc(cloud.err) + '</p>' : '') + '<div class="row"><button class="ghost" data-cl="in">' + ic('up') + 'Mit Google anmelden</button></div>';
+    var st = cloud.sync.state(), at = st && st.uid === cloud.user.uid && st.at;
+    var line = cloud.state === 'err' ? '<p class="err" role="alert">' + esc(cloud.err) + '</p>' : '<p class="hint" role="status">' + (cloud.state === 'busy' ? 'Wird abgeglichen…' : at ? 'Online gespeichert, zuletzt ' + dLong(at) + '.' : gameLog ? 'Der erste Abgleich folgt nach diesem Spiel.' : '') + '</p>';
+    if (home) return line;
+    return '<p>Angemeldet als <b class="mail">' + esc(cloud.user.email || 'Google-Konto') + '</b></p>' + line +
+      '<div class="row"><button class="ghost" data-cl="sync">' + ic('up') + 'Jetzt abgleichen</button><button class="ghost" data-cl="out">Abmelden</button></div>' +
+      '<div class="row"><button class="ghost danger" data-cl="wipe">' + ic('trash') + 'Online-Daten löschen</button></div>' +
+      '<p class="hint">Gespeichert werden Spielernamen, Würfe und Ergebnisse, bei Google Firebase. Kamerabilder und das Protokoll bleiben auf dem Gerät.</p>';
+  }
+  function renderCloud() {
+    if (!cloud.on) return;
+    var h = $('cloudHome'), p = document.querySelector('[data-cloud]');
+    h.classList.remove('hidden'); h.innerHTML = '<h2>Online-Speicher</h2>' + cloudHtml(true);
+    if (p) p.innerHTML = cloudHtml(false);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-cl]'); if (!b) return;
+    var a = b.getAttribute('data-cl');
+    cloud.err = '';
+    if (a === 'in') cloud.fb.signIn().catch(function (er) { cloud.err = DartCloud.errorText(er); renderCloud(); });
+    else if (a === 'sync') cloudSync(true);
+    else if (a === 'out') cloudSync(false).then(function () {
+      if (cloud.state === 'err' && !confirm('Die letzten Änderungen sind noch nicht online. Trotzdem abmelden? Auf diesem Gerät bleiben sie gespeichert.')) return;
+      return cloud.fb.signOut();
+    });
+    else if (a === 'wipe' && confirm('Alle Spieler und Spiele aus deinem Online-Speicher löschen und abmelden? Auf diesem Gerät bleiben sie erhalten.')) {
+      Promise.resolve(cloud.busy).then(function () { return cloud.fb.wipe(); }).then(function () { cloud.sync.reset(); return cloud.fb.signOut(); })
+        .catch(function (er) { cloud.state = 'err'; cloud.err = DartCloud.errorText(er); renderCloud(); });
+    }
+  });
+  function startCloud() {
+    if (!cloud.on) return;
+    renderCloud();
+    var s = document.createElement('script'); s.src = 'vendor/firebase.js';
+    s.onerror = function () { cloud.err = 'Der Online-Speicher ist gerade nicht erreichbar. Das Handy speichert weiter.'; renderCloud(); };
+    s.onload = function () {
+      cloud.fb = window.DartFirebase(window.DartFirebaseConfig); cloud.sync = DartCloud.createSync(ls, cloud.fb);
+      cloud.fb.onUser(function (u) {
+        var st = cloud.sync.state();
+        cloud.ready = true;
+        if (u && st && st.uid !== u.uid && !confirm('Auf diesem Gerät liegen Statistiken aus einem anderen Konto. Auch in ' + (u.email || 'dieses Konto') + ' übernehmen?')) { cloud.user = null; cloud.fb.signOut(); return; }
+        cloud.user = u; cloud.state = ''; renderCloud(); if (u) cloudSync(true);
+      });
+    };
+    document.head.appendChild(s);
+    document.addEventListener('visibilitychange', function () { if (!cloud.user) return; if (document.hidden) { if (cloud.timer) cloudSync(false); } else cloudSync(true); });
+    window.addEventListener('online', function () { cloudSync(true); });
+  }
 
   // ---------- Fehlerprotokoll ----------
   // Jeder erkannte Wurf bekommt einen Eintrag; bei Korrekturen kommen die Bilder vorher/nachher dazu.
@@ -1347,5 +1426,6 @@
 
   show('setup');
   // Zum Testen von außen
-  window.__dart = { setZoom: setZoom, get state() { return { phase: phase, players: players, turn: turn, calPts: calPts, H: H }; } };
+  startCloud();
+  window.__dart = { cloud: cloud, setZoom: setZoom, get state() { return { phase: phase, players: players, turn: turn, calPts: calPts, H: H }; } };
 })();
