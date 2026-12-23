@@ -92,5 +92,14 @@ for (const [name, proj, rot, light] of cases) {
   // app.js warnt, wenn das Raster stehen bleibt und die Passung unter 40 % fällt: Wand ja, Hand nein
   assert(rw < 0.4, 'Wand: Passung unter 40 %');
   assert(C.boardFit(hand, W, H, f.points) / s0 > 0.4, 'Hand: Passung über 40 %, keine Warnung');
+  // Bildvergleich: Licht, Farbstich, Schatten und Hand sind keine Bewegung, echtes Verrutschen wird gemessen
+  const gray = d => { const g = new Uint8Array(d.length / 4); for (let i = 0; i < g.length; i++) g[i] = (d[4 * i] * 77 + d[4 * i + 1] * 150 + d[4 * i + 2] * 29) >> 8; return g; };
+  const tint = (R, G, B, from) => { const d = base.data.slice(); for (let i = 0; i < d.length; i += 4) if ((i / 4) % W >= (from || 0)) { d[i] = Math.min(255, d[i] * R); d[i + 1] = Math.min(255, d[i + 1] * G); d[i + 2] = Math.min(255, d[i + 2] * B); } return d; };
+  const sig = C.boardSig(gray(base.data), W, H, f.points), mv = d => C.boardShift(sig, gray(d), W, H);
+  for (const [n, d] of [['dunkel', tint(.4, .4, .4)], ['hell', tint(1.3, 1.3, 1.3)], ['warm', tint(1.2, 1, .7)], ['Schatten', tint(.5, .5, .55, W / 2)], ['Hand', hand]]) {
+    const m = mv(d); assert(m.fit > 0.35 && m.dx === 0 && m.dy === 0, n + ': keine Bewegung ' + JSON.stringify(m));
+  }
+  for (const [dx, dy] of [[3, 0], [4, 2], [-9, 6]]) { const m = mv(shifted(dx, dy).data); assert(m.fit > 0.35 && Math.hypot(m.dx - dx, m.dy - dy) < 1.5, 'verrutscht ' + dx + ',' + dy + ' ' + JSON.stringify(m)); }
+  assert(mv(wall).fit < 0.35, 'Wand: keine Scheibe');
   console.log('Kamerabewegung: Erkennung und Nachführen ok');
 }

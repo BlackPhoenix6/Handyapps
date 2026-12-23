@@ -19,7 +19,7 @@
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
   var COL = { accent: cv('--accent', '#a78bfa'), gold: cv('--gold', '#e8b94a'), red: cv('--red', '#e5484d') };
   var NUMFONT = '800 %spx "Big Shoulders Display", system-ui, sans-serif';
-  var align = { ref: null, bad: 0, next: 0, lost: false, up: false };
+  var align = { ref: null, img: null, bad: 0, next: 0, lost: false, up: false };
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
@@ -344,7 +344,7 @@
       .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, fun: !!pp.fun, rem: cfg.start, darts: 0, pts: 0 }; });
     if (!players.length) { show('setup'); return; }
     gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, so: cfg.so, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
-    align.bad = 0; align.lost = false; align.next = 0; clearWarn();
+    align.bad = 0; align.lost = false; align.next = 0; align.img = null; clearWarn();
     cur = 0; history = []; lastTip = null; lastBig = { id: null, val: null }; lastDarts = 0;
     turn = { start: cfg.start, darts: [] };
     det.rebase = true; det.prev = null; det.changed = false; det.turnStart = true; clearTurnState(); hideAlt();
@@ -1230,32 +1230,38 @@
   function clearWarn() { $('camWarn').classList.add('hidden'); }
   $('camWarnBtn').onclick = function () { clearWarn(); align.lost = false; enterCal(); };
   function maxMove(a, b) { var m = 0; for (var i = 0; i < a.length; i++) m = Math.max(m, Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y)); return m; }
-  function adopt(pts, score) {
+  function adopt(pts, score, gray) {
+    align.img = C.boardSig(gray, DW, DH, pts);
     calPts = pts.map(function (p) { return { x: p.x * K, y: p.y * K }; });
     applyCal(); align.ref = score; align.bad = 0; align.lost = false; saveCal();
     det.rebase = true; det.changed = false; det.empty = null; hiN = 0; lastTip = null; drawOverlay();
   }
-  // Wird im Ruhezustand regelmäßig aufgerufen: passt das Raster noch zur Scheibe?
-  function checkAlign(now) {
+  function onBoardAgain() { align.bad = 0; if (align.lost) { align.lost = false; det.rebase = true; clearWarn(); setStatus('Bereit – wirf!'); } }
+  // Wird im Ruhezustand regelmäßig aufgerufen: Steht die Kamera noch wie beim Einmessen?
+  // Zuerst zählt der Bildvergleich, denn Licht und Schatten ändern die Farben, aber nicht die Lage der Drähte.
+  function checkAlign(now, gray) {
     if (now < align.next) return;
     align.next = now + 2500;
-    var data = grabRGBA(), old = ptsDet(), s = C.boardFit(data, DW, DH, old);
-    if (align.ref == null) { align.ref = s; saveCal(); return; }
-    if (s >= align.ref * 0.85) { align.bad = 0; if (align.lost) { align.lost = false; det.rebase = true; clearWarn(); setStatus('Bereit – wirf!'); } return; }
-    if (++align.bad < 2) return;                          // erst bei zwei Messungen hintereinander
-    var a = C.alignBoard(data, DW, DH, old);
-    if (maxMove(a.points, old) < 2.5) {                    // Raster blieb stehen
-      // Fast keine Passung mehr: Die Scheibe ist gar nicht im Bild (Handy weggedreht). Eine Hand senkt die Passung nur auf rund 75 %.
-      if (s < align.ref * 0.4) { align.lost = true; setStatus('Scheibe nicht im Bild'); warn('Die Scheibe ist nicht im Bild. Richte die Kamera wieder auf die Scheibe aus, dann geht es von selbst weiter.', true); }
-      return;                                              // sonst Hand oder Schatten: nichts tun
+    var old = ptsDet(), m = align.img ? C.boardShift(align.img, gray, DW, DH) : null;
+    if (m && m.fit > 0.35) {
+      if (Math.hypot(m.dx, m.dy) < 1.6) { onBoardAgain(); return; }
+      if (++align.bad < 2) return;                        // erst bei zwei Messungen hintereinander
+      // leicht verrutscht: Raster still mitschieben. Gezählt wird ab der Lage, zu der das gemerkte Bild gehört
+      adopt(align.img.pts.map(function (p) { return { x: p.x + m.dx, y: p.y + m.dy }; }), align.ref, gray); clearWarn(); return;
     }
-    if (a.score >= align.ref * 0.8) { adopt(a.points, Math.max(a.score, align.ref * 0.9)); setStatus('Kamera war bewegt – neu eingemessen'); clearWarn(); return; }
-    if (align.up) {                                        // große Bewegung: Scheibe komplett neu suchen
-      var f = C.findBoard(data, DW, DH);
-      if (f.ok) { var b = C.alignBoard(data, DW, DH, f.points); if (b.score >= align.ref * 0.8) { adopt(b.points, b.score); setStatus('Kamera war bewegt – Scheibe neu erkannt'); clearWarn(); return; } }
-    }
-    align.lost = true;
-    warn('Kamera wurde bewegt, die Scheibe liegt nicht mehr im Raster. Würfe werden nicht erkannt.', true);
+    // Kein gemerktes Bild (Spielstart) oder das Bild sieht ganz anders aus: über die Ringfarben prüfen
+    var data = grabRGBA(), s = C.boardFit(data, DW, DH, old);
+    if (align.ref == null) align.ref = s;
+    if (s >= align.ref * 0.85) { align.img = C.boardSig(gray, DW, DH, old); onBoardAgain(); return; }
+    if (++align.bad < 2) return;
+    // Umziehen nur, wenn die Scheibe woanders deutlich besser passt als hier
+    function better(a) { return a.score >= align.ref * 0.7 && a.score > s * 1.25 && maxMove(a.points, old) > 4; }
+    var a = C.alignBoard(data, DW, DH, old), f;
+    if (!better(a) && align.up && (f = C.findBoard(data, DW, DH)).ok) a = C.alignBoard(data, DW, DH, f.points);
+    if (better(a)) { adopt(a.points, a.score, gray); setStatus('Kamera war bewegt – neu eingemessen'); clearWarn(); return; }
+    // Fast keine Passung mehr und auch sonst nirgends eine Scheibe. Hand oder Schatten senken die Passung weniger.
+    if (s < align.ref * 0.4) { align.lost = true; setStatus('Scheibe nicht im Bild'); warn('Die Scheibe ist nicht im Bild. Richte die Kamera wieder auf die Scheibe aus, dann geht es von selbst weiter.', true); }
+    else if (!align.img) { align.img = C.boardSig(gray, DW, DH, old); align.ref = s; onBoardAgain(); }   // nur anderes Licht als beim Einmessen
   }
 
   function tick() {
@@ -1283,7 +1289,7 @@
       } else setStatus('Warte auf ruhiges Bild…');
       return;
     }
-    if (still > 1200) checkAlign(now);
+    if (still > 1200) checkAlign(now, frame);
     if (align.lost || !dmask || det.rebase) return;
     if (det.recheck && now > det.recheck && !ev().done) {
       det.recheck = 0;

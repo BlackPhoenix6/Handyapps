@@ -716,6 +716,40 @@
     return { points: rf.points, score: sc };
   }
 
+  // ----- Steht die Kamera noch? -----
+  // Feine Struktur (Drähte, Zahlen) rund um die Scheibe, örtlich normiert: Helligkeit, Farbstich und Schatten fallen heraus
+  function boardSig(gray, w, h, pts) {
+    var cx = 0, cy = 0, r = 0, i, x, y;
+    for (i = 0; i < 4; i++) { cx += pts[i].x / 4; cy += pts[i].y / 4; }
+    for (i = 0; i < 4; i++) r = Math.max(r, Math.hypot(pts[i].x - cx, pts[i].y - cy));
+    r *= 1.25;
+    var x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), x1 = Math.min(w, Math.ceil(cx + r)), y1 = Math.min(h, Math.ceil(cy + r));
+    var W = x1 - x0, Hh = y1 - y0, R = 5, S = W + 1; if (W < 40 || Hh < 40) return null;
+    var a = new Float64Array(S * (Hh + 1)), q = new Float64Array(S * (Hh + 1)), out = new Float32Array(W * Hh);
+    for (y = 0; y < Hh; y++) for (x = 0, i = 0; x < W; x++) {
+      var v = gray[(y + y0) * w + x + x0], o = (y + 1) * S + x + 1;
+      a[o] = v + a[o - 1] + a[o - S] - a[o - S - 1]; q[o] = v * v + q[o - 1] + q[o - S] - q[o - S - 1];
+    }
+    for (y = 0; y < Hh; y++) for (x = 0; x < W; x++) {
+      var l = Math.max(0, x - R), t = Math.max(0, y - R), rr = Math.min(W, x + R + 1), b = Math.min(Hh, y + R + 1), n = (rr - l) * (b - t);
+      var m = (a[b * S + rr] - a[t * S + rr] - a[b * S + l] + a[t * S + l]) / n, s2 = (q[b * S + rr] - q[t * S + rr] - q[b * S + l] + q[t * S + l]) / n - m * m;
+      out[y * W + x] = (gray[(y + y0) * w + x + x0] - m) / (Math.sqrt(Math.max(0, s2)) + 3);
+    }
+    return { d: out, w: W, h: Hh, x: x0, y: y0, cx: cx, cy: cy, pts: pts };
+  }
+  // Verschiebung des neuen Bildes gegen die gemerkte Struktur. fit: 0..1, wie ähnlich die Bilder an dieser Stelle sind
+  function boardShift(ref, gray, w, h) {
+    var c = boardSig(gray, w, h, ref.pts), M = 12, best = { fit: -1, dx: 0, dy: 0 }, W = ref.w, dx, dy, x, y;
+    for (dy = -M; dy <= M; dy++) for (dx = -M; dx <= M; dx++) {
+      var ab = 0, aa = 0, bb = 0;
+      for (y = M; y < ref.h - M; y += 3) for (x = M + y % 2; x < W - M; x += 3) {
+        var p = ref.d[y * W + x], q = c.d[(y + dy) * W + x + dx]; ab += p * q; aa += p * p; bb += q * q;
+      }
+      var f = ab / Math.sqrt(aa * bb + 1e-9); if (f > best.fit) best = { fit: f, dx: dx, dy: dy };
+    }
+    return best;
+  }
+
   // Scheibe in einem RGBA-Bild suchen. Rückgabe: {ok, points[4], reason}
   function findBoard(data, w, h, opts) {
     var n = w * h, i, x, y, cls = new Uint8Array(n), nz = 0;
@@ -802,7 +836,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
+    buildMask: buildMask, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;

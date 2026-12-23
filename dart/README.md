@@ -63,10 +63,9 @@ Beim allerersten Start legt die App die 9 Spieler der alten Darts-App an (Zoe, I
 Aus der alten App gibt es nur Summen, keine einzelnen Würfe. Deshalb gibt es dafür keine Heatmap und keinen Verlauf. Die Zahlen stammen aus Screenshots (`legacy-seed.js`). Unter „Statistik → Daten“ kannst du sie mit „Daten der alten App übernehmen“ erneut einlesen. Vorhandene Spieler mit gleichem Namen werden dabei nicht doppelt angelegt.
 
 ## Kamera bewegt?
-Die App prüft im Ruhezustand alle paar Sekunden, ob das Raster noch zum Farbmuster der Scheibe passt (auch gleich beim Start mit gespeicherter Einmessung).
-- Kleine bis mittlere Verschiebung (ab ca. 3 px): Raster wird automatisch nachgeführt, Würfe in der Statistik bleiben richtig.
-- Große Verschiebung: Die Scheibe wird neu gesucht (nur wenn beim Einmessen die 20 automatisch oben erkannt wurde).
-- Klappt das nicht: Warnung „Kamera wurde bewegt“ mit Knopf **Einmessen**; bis dahin werden keine Würfe erkannt (Eintippen geht weiter).
+Die App vergleicht im Ruhezustand alle paar Sekunden die feine Struktur der Scheibe (Drähte, Zahlen) mit dem Bild vom Spielstart. Helligkeit, Farbstich und Schatten zählen dabei nicht.
+- Leicht verrutscht (etwa 2 bis 12 px): Das Raster wird ohne Meldung mitgeschoben.
+- Stärker bewegt: Die Scheibe wird über die Ringfarben neu gesucht (im ganzen Bild nur, wenn beim Einmessen die 20 automatisch oben erkannt wurde). Umgezogen wird nur, wenn sie an der neuen Stelle deutlich besser passt.
 - Eine Hand oder ein Schatten über der Scheibe löst keine Neu-Einmessung aus.
 - Ist die Scheibe gar nicht mehr im Bild (Handy weggedreht), erscheint nach wenigen Sekunden „Die Scheibe ist nicht im Bild“. Sobald die Kamera wieder auf die Scheibe zeigt, verschwindet die Warnung von selbst.
 
