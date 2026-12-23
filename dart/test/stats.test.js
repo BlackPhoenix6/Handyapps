@@ -176,4 +176,20 @@ assert.strictEqual(st.games().length, 0);
   assert.strictEqual(m0.avg, null); assert.strictEqual(m0.winPct, null);
 }
 
+// Single-Out für einzelne Spieler trotz Double-Out
+{
+  const m = {}, st = S.createStore({ getItem: k => k in m ? m[k] : null, setItem: (k, v) => { m[k] = v; } });
+  const a = st.addPlayer('A'), b = st.addPlayer('B'); st.setSingleOut(b.id, true);
+  assert.deepStrictEqual(st.players().map(p => !!p.so), [false, true]);
+  const g = { id: 'g', ts: 1, start: 301, dbl: true, so: [b.id], pl: [a.id, b.id], done: true, w: b.id,
+    turns: [{ p: a.id, s: 20, d: [[1, 5, null, null]], b: 0 }, { p: b.id, s: 20, d: [[1, 20, null, null]], b: 0 }] };
+  assert(S.needsDouble(g, a.id) && !S.needsDouble(g, b.id));
+  assert(S.needsDouble({ dbl: true }, a.id) && !S.needsDouble({ dbl: false }, a.id));
+  const sa = S.computeStats([g], a.id), sb = S.computeStats([g], b.id);
+  assert.strictEqual(sa.dblAttempts, 1); assert.strictEqual(sb.dblAttempts, 0); assert.strictEqual(sb.highFinish, 20);
+  const m2 = {}, s2 = S.createStore({ getItem: k => k in m2 ? m2[k] : null, setItem: (k, v) => { m2[k] = v; } });
+  s2.importAll(st.exportAll()); assert.deepStrictEqual(s2.players().map(p => !!p.so), [false, true]);
+  st.setSingleOut(b.id, false); assert(!st.players()[1].so);
+}
+
 console.log('Statistik-Tests bestanden');

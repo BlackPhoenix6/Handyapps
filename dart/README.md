@@ -24,6 +24,9 @@ Die App vergleicht das Bild vor und nach dem Wurf in Farbe. Stellen, die nur dun
 
 Die Gewichte der einzelnen Merkmale (`WEIGHTS` in `core.js`) sind an gerenderten Szenen gelernt und an anderen geprüft. Vor dem ersten Wurf richtet `fineBoard` das Raster an den Ringkanten im hochaufgelösten Bild aus. Liegen zwei Felder fast gleichauf, bietet das Kamerafenster das zweite zum Antippen an („Unsicher. War es …?“).
 
+## Single-Out für einzelne Spieler
+Ist Double-Out an, steht darunter für jeden ausgewählten Spieler ein Schalter. Eingeschaltet darf er mit jedem Feld beenden. Die Wahl bleibt gespeichert; Birgit und Renate sind vorbelegt. Ihre Würfe zählen dann nicht in die Doppelquote.
+
 ## Automatisch weiter
 - Die App merkt sich zu Beginn jeder Runde die leere Scheibe. Greift eine Hand hin und ist die Scheibe danach wieder leer, wechselt sie zum nächsten Spieler.
 - Eine Hand oder ein Schatten allein genügt nicht, und solange noch Pfeile stecken, wartet sie.

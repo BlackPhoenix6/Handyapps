@@ -1,7 +1,7 @@
 /* Spieler, gespeicherte Spiele und Statistiken (ohne DOM, testbar in Node).
    Datenformat:
-   Spieler: {id, name}
-   Spiel:   {id, ts, start, dbl, pl:[ids], turns:[Runde], done, w}
+   Spieler: {id, name, so: 1 wenn er trotz Double-Out mit jedem Feld beenden darf}
+   Spiel:   {id, ts, start, dbl, so:[ids mit Single-Out trotz dbl], pl:[ids], turns:[Runde], done, w}
    Runde:   {p: Spieler-id, s: Restpunkte vor der Runde, d:[[m,n,x,y],...], b: 1 wenn überworfen}
    Wurf:    [Multiplikator, Zahl, x_mm, y_mm]  (x,y nur bei Kamera-Erkennung, sonst null) */
 (function (root) {
@@ -9,6 +9,9 @@
 
   function pts(m, n) { return !m || !n ? 0 : n === 25 ? (m >= 2 ? 50 : 25) : m * n; }
   function isDoubleChance(rem) { return rem === 50 || (rem >= 2 && rem <= 40 && rem % 2 === 0); }
+
+  // Muss dieser Spieler im Spiel g mit einem Doppel beenden?
+  function needsDouble(g, pid) { return !!g.dbl && !(g.so && g.so.indexOf(pid) >= 0); }
 
   // ---------- Speicher ----------
   function createStore(storage) {
@@ -30,6 +33,11 @@
         name = String(name || '').trim().slice(0, 20); if (!name) return false;
         var list = api.players();
         list.forEach(function (p) { if (p.id === id) p.name = name; });
+        return write('dart.players', list);
+      },
+      setSingleOut: function (id, on) {
+        var list = api.players();
+        list.forEach(function (p) { if (p.id === id) { if (on) p.so = 1; else delete p.so; } });
         return write('dart.players', list);
       },
       // Spieler entfernen; deleteData=true löscht auch seine Würfe aus allen Spielen
@@ -80,7 +88,7 @@
         if (!obj || obj.v !== 1 || !Array.isArray(obj.players) || !Array.isArray(obj.games)) return false;
         var pl = api.players(), have = {}, gs = api.games(), hg = {};
         pl.forEach(function (p) { have[p.id] = 1; }); gs.forEach(function (g) { hg[g.id] = 1; });
-        obj.players.forEach(function (p) { if (p && p.id && p.name && !have[p.id]) pl.push({ id: String(p.id), name: String(p.name).slice(0, 20) }); });
+        obj.players.forEach(function (p) { if (p && p.id && p.name && !have[p.id]) { var np = { id: String(p.id), name: String(p.name).slice(0, 20) }; if (p.so) np.so = 1; pl.push(np); } });
         obj.games.forEach(function (g) { if (g && g.id && Array.isArray(g.turns) && !hg[g.id]) gs.push(g); });
         gs.sort(function (a, b) { return a.ts - b.ts; });
         if (obj.legacy && typeof obj.legacy === 'object') {
@@ -110,13 +118,14 @@
     games.forEach(function (g) {
       var mine = g.turns.filter(function (t) { return t.p === pid; });
       if (!mine.length) return;
+      var dbl = needsDouble(g, pid);
       if (g.done) { s.games++; if (g.w === pid) s.wins++; }
       var gp = 0, gd = 0, heat = [], da0 = s.dblAttempts, dh0 = s.dblHits;
       mine.forEach(function (t, ti) {
         var total = 0, rem = t.s;
         t.d.forEach(function (d, di) {
           var m = d[0], n = d[1], pt = pts(m, n);
-          if (g.dbl && isDoubleChance(rem)) {
+          if (dbl && isDoubleChance(rem)) {
             var hit = rem - pt === 0 && m === 2, dk = rem === 50 ? 25 : rem / 2, db = s.dblBy[dk] || (s.dblBy[dk] = { a: 0, h: 0 });
             s.dblAttempts++; db.a++;
             if (hit) { s.dblHits++; db.h++; }
@@ -124,7 +133,7 @@
           if (di < 3) { s.pos[di].n++; if (!t.b) s.pos[di].p += pt; }
           if (m && n) { var nm = s.num[n] || (s.num[n] = { s: 0, d: 0, t: 0 }); if (m === 1) nm.s++; else if (m === 2 || n === 25) nm.d++; else nm.t++; }
           var nr = rem - pt;
-          if (nr >= 0 && !(g.dbl && nr === 1)) rem = nr;
+          if (nr >= 0 && !(dbl && nr === 1)) rem = nr;
           if (!m || !n) s.dist.miss++;
           else if (n === 25) { if (m >= 2) s.dist.bull50++; else s.dist.bull25++; }
           else if (m === 1) s.dist.single++; else if (m === 2) s.dist.double++; else s.dist.triple++;
@@ -271,7 +280,7 @@
     return grid;
   }
 
-  var api = { pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, checkout: checkout, filterGames: filterGames, metrics: metrics, bias: bias, heatGrid: heatGrid };
+  var api = { needsDouble: needsDouble, pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, checkout: checkout, filterGames: filterGames, metrics: metrics, bias: bias, heatGrid: heatGrid };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartStats = api;
 })(typeof self !== 'undefined' ? self : this);

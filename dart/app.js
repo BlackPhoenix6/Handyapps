@@ -10,7 +10,7 @@
   var small = document.createElement('canvas'), sctx = null;
   var calPts = [], H = null, Hinv = null, mask = null;
   var phase = 'setup';                     // setup | cal | game
-  var cfg = { start: 501, dbl: true };
+  var cfg = { start: 501, dbl: true, so: [] };
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
   var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, handN: 0, onBoard: false, full: 0 }, maskN = 1;
@@ -32,6 +32,11 @@
   if (window.DartLegacySeed && !ls.getItem('dart.seeded')) { store.importLegacy(window.DartLegacySeed); ls.setItem('dart.seeded', '1'); }
   // „Ich“ vorbelegen, solange nichts gewählt ist (änderbar unter Statistik → Mehr)
   if (!store.me()) { var meP = store.players().filter(function (p) { return p.name.toLowerCase() === 'arthur'; })[0]; if (meP) store.setMe(meP.id); }
+  // Birgit und Renate beenden mit Single-Out (einmalig vorbelegt, danach gilt der Schalter)
+  if (!ls.getItem('dart.soSeeded')) {
+    store.players().forEach(function (p) { if (/^(birgit|renate)$/i.test(p.name)) store.setSingleOut(p.id, true); });
+    ls.setItem('dart.soSeeded', '1');
+  }
 
   // ---------- Setup ----------
   function renderPlayers() {
@@ -41,7 +46,18 @@
       var i = selected.indexOf(p.id);
       return '<button class="pchip' + (i >= 0 ? ' on' : '') + '" data-id="' + p.id + '">' + (i >= 0 ? '<b>' + (i + 1) + '</b>' : '') + esc(p.name) + '</button>';
     }).join('') : '<p class="hint">Noch keine Spieler. Namen eingeben und „Hinzufügen“ tippen. Spieler und Statistiken bleiben auf diesem Handy gespeichert.</p>';
+    renderOuts(list);
   }
+  // Single-Out je ausgewähltem Spieler, nur sinnvoll bei Double-Out
+  function renderOuts(list) {
+    var sel = selected.map(function (id) { return list.filter(function (p) { return p.id === id; })[0]; }).filter(Boolean);
+    $('soutBox').classList.toggle('hidden', !$('doubleOut').checked || !sel.length);
+    $('soutList').innerHTML = sel.map(function (p) {
+      return '<label class="switch"><span>' + esc(p.name) + '</span><input type="checkbox" data-id="' + p.id + '" aria-label="Single-Out für ' + esc(p.name) + '"' + (p.so ? ' checked' : '') + '></label>';
+    }).join('');
+  }
+  $('soutList').onchange = function (e) { store.setSingleOut(e.target.getAttribute('data-id'), e.target.checked); };
+  $('doubleOut').onchange = function () { renderOuts(store.players()); };
   $('plist').onclick = function (e) {
     var b = e.target.closest('.pchip'); if (!b) return;
     var id = b.getAttribute('data-id'), i = selected.indexOf(id);
@@ -304,10 +320,11 @@
   function startGame() {
     cfg.start = +$('startScore').value; cfg.dbl = $('doubleOut').checked;
     var all = store.players();
+    cfg.so = cfg.dbl ? all.filter(function (p) { return p.so && selected.indexOf(p.id) >= 0; }).map(function (p) { return p.id; }) : [];
     players = selected.map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; })
       .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, rem: cfg.start, darts: 0, pts: 0 }; });
     if (!players.length) { show('setup'); return; }
-    gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
+    gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, so: cfg.so, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
     align.bad = 0; align.lost = false; align.next = 0; clearWarn();
     cur = 0; history = []; lastTip = null; lastBig = { id: null, val: null }; lastDarts = 0;
     turn = { start: cfg.start, darts: [] };
@@ -332,7 +349,8 @@
     show('setup');
   };
 
-  function ev() { return C.evaluateTurn(turn.start, turn.darts, cfg.dbl); }
+  function mustDouble() { return SD.needsDouble(cfg, players[cur] && players[cur].id); }
+  function ev() { return C.evaluateTurn(turn.start, turn.darts, mustDouble()); }
 
   var lastBig = { id: null, val: null }, lastDarts = 0;
   function tween(el, from, to) {
@@ -351,13 +369,12 @@
   function render() {
     var e = ev(), p = players[cur], prev = lastBig;
     var sub = e.done ? (e.won ? 'Gewonnen' : stream && $('autoNext').checked ? 'Pfeile ziehen' : 'Pfeile ziehen, dann „Weiter“') : 'Wurf ' + (turn.darts.length + 1) + ' von 3';
-    var co = !e.done && !e.bust ? SD.checkout(e.rem, 3 - turn.darts.length, cfg.dbl) : null;
-    if (co) sub = '<b class="fin">Finish ' + co.join(' ') + '</b>';
+    var co = !e.done && !e.bust ? SD.checkout(e.rem, 3 - turn.darts.length, mustDouble()) : null;
     $('board').innerHTML = '<div class="score" role="table" aria-label="Spielstand"><div class="srow shead" role="row"><span role="columnheader">Name</span><span role="columnheader">Punkte</span><span role="columnheader">Rest</span></div>' +
       players.map(function (pl, i) {
         var on = i === cur, pts = on ? (e.bust ? 'Bust' : turn.darts.length ? turn.start - e.rem : '–') : pl.last == null ? '–' : pl.last;
-        return '<div class="srow' + (on ? ' on' : '') + '" role="row"' + (on ? ' aria-current="true"' : '') + '><span class="sname" role="cell"><b>' + esc(pl.name) + '</b><small>' + (on ? sub : 'Ø ' + avgOf(pl)) + '</small></span>' +
-          '<span class="spts' + (on && e.bust ? ' bust' : '') + '" role="cell">' + pts + '</span><span class="srest" role="cell"' + (on ? ' id="bigRem"' : '') + '>' + (on ? e.rem : pl.rem) + '</span></div>';
+        return '<div class="srow' + (on ? ' on' : '') + '" role="row"' + (on ? ' aria-current="true"' : '') + '><span class="sname" role="cell"><b>' + esc(pl.name) + '</b><small>' + (on ? sub : 'Ø ' + avgOf(pl)) + (cfg.so.indexOf(pl.id) >= 0 && !(on && e.done) ? ', Single-Out' : '') + '</small></span>' +
+          '<span class="spts' + (on && e.bust ? ' bust' : '') + '" role="cell">' + pts + '</span><span class="srest" role="cell"' + (on ? ' id="bigRem"' : '') + '>' + (on ? e.rem : pl.rem) + '</span>' + (on && co ? '<span class="fin" role="cell">Finish ' + co.join(' ') + '</span>' : '') + '</div>';
       }).join('') + '</div>';
     var onRow = $('board').querySelector('.srow.on');
     if (prev.id !== p.id && players.length > 3 && onRow.scrollIntoView) onRow.scrollIntoView({ block: 'nearest' });
