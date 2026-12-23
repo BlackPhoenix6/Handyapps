@@ -68,11 +68,12 @@ Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browse
 ## Online-Speicher (Firebase)
 Mit einer Google-Anmeldung gleicht die App Spieler, Spiele und alte Summen mit dem eigenen Konto ab. Der Browser speichert immer zuerst, deshalb läuft alles auch ohne Netz. Abgeglichen wird beim Öffnen, etwa 10 Sekunden nach einer Änderung, beim Wechsel in eine andere App und nach jedem Spiel. Kamerabilder und Protokoll bleiben auf dem Gerät.
 
-Einrichten:
-1. Firebase-Projekt anlegen (Tarif Spark, ohne Zahlungsdaten) und eine Web-App hinzufügen.
-2. Authentication: Anbieter Google einschalten, unter „Autorisierte Domains“ `blackphoenix6.github.io` eintragen.
-3. Firestore-Datenbank im Produktionsmodus anlegen und den Inhalt von `firestore.rules` als Regeln veröffentlichen.
-4. Die SDK-Konfiguration in `firebase-config.js` eintragen. Solange dort `null` steht, ist der Online-Speicher ausgeblendet.
+Genutzt wird dasselbe Firebase-Projekt wie beim Dart-Tippspiel. Die Daten liegen getrennt, das kostenlose Tageslimit teilen sich beide. `firestore.rules` enthält deshalb die Regeln beider Apps. Wer die Regeln beim Tippspiel ändert, muss sie auch hier ändern, denn in Firebase gilt immer nur ein gemeinsamer Text.
+
+Einrichten im Firebase-Projekt:
+1. Authentication: Anbieter Google einschalten.
+2. Authentication, Einstellungen, „Autorisierte Domains“: `blackphoenix6.github.io` eintragen.
+3. Firestore Database, Regeln: Inhalt von `firestore.rules` veröffentlichen.
 
 Die Werte in `firebase-config.js` sind öffentlich und kein Passwort. Geschützt sind die Daten durch die Anmeldung und `firestore.rules`: Jedes Konto kommt nur an die eigenen Einträge. Abgleich: `cloud.js`, Tests: `test/cloud.test.js`. `vendor/firebase.js` ist das gebündelte Firebase-SDK 13.5.1 (Apache 2.0), Bauanleitung in `tools/firebase-entry.js`.
 

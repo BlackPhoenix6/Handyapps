@@ -1,7 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Jeder sieht und ändert nur die Daten seines eigenen Kontos
+    // ----- Tippspiel (unverändert aus dessen firestore.rules) -----
+    // Jeder mit dem Link darf lesen und bis Ende Februar 2027 schreiben, aber nur in diesen vier Sammlungen
+    match /{col}/{id} {
+      allow read: if col in ['players', 'rounds', 'tips', 'meta'];
+      allow write: if col in ['players', 'rounds', 'tips', 'meta']
+                   && request.time < timestamp.date(2027, 3, 1);
+    }
+
+    // ----- Darts-App: Jeder sieht und ändert nur die Daten seines eigenen Kontos -----
     match /users/{uid}/items/{item} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
