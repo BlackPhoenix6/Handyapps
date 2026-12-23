@@ -46,7 +46,7 @@
 <div id="camwrap" class="camcol hidden">
   <div id="mini" class="mini-cam">
     <button id="miniBtn" aria-label="Kamera groß anzeigen"><canvas id="miniCv" width="320" height="320"></canvas></button>
-    <div class="mini-info"><div id="miniHit" class="mini-hit"></div><div id="miniStatus" class="mini-status"></div><button id="miniAlt" class="ghost hidden"></button></div>
+    <div class="mini-info"><div id="miniHit" class="mini-hit"></div><div id="miniStatus" class="mini-status"></div><div id="micState" class="mini-status mic hidden">Hört zu: „Falsch, …“</div><button id="miniAlt" class="ghost hidden"></button></div>
   </div>
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
@@ -95,6 +95,19 @@
         <span>Automatisch weiter<small>Sind die Pfeile gezogen, ist der nächste Spieler dran</small></span>
         <input type="checkbox" id="autoNext" checked>
       </label>
+      <label class="switch">
+        <span>Kommentare<small>Sprüche zu besonders guten und schlechten Würfen</small></span>
+        <input type="checkbox" id="talk" checked>
+      </label>
+      <div id="funBox" class="sout hidden" role="group" aria-labelledby="funHead">
+        <p id="funHead"><b>Mehr Kommentare für</b></p>
+        <div id="funList" class="plist"></div>
+      </div>
+      <label class="switch">
+        <span>Per Sprache korrigieren (Test)<small>Nach jedem Wurf kurz zuhören. Sage zum Beispiel „Falsch, Triple 20“. Der Browser schickt den Ton zur Erkennung meist an seinen Anbieter, bei Chrome an Google.</small></span>
+        <input type="checkbox" id="voice">
+      </label>
+      <p id="voiceErr" class="err hidden" role="alert"></p>
       <details>
         <summary><svg class="i chev"><use href="#i-next"/></svg>Erkennung anpassen</summary>
         <label>Empfindlichkeit
@@ -169,11 +182,13 @@
   <div id="statsBody"></div>
 </div>
 
+<div id="talkMsg" class="talk hidden" role="status"></div>
 <div id="tip" class="tip hidden" role="status"></div>
 <script src="core.js"></script>
 <script src="stats.js"></script>
 <script src="charts.js"></script>
 <script src="legacy-seed.js"></script>
+<script src="extras.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

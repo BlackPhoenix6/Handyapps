@@ -1,6 +1,6 @@
 /* Spieler, gespeicherte Spiele und Statistiken (ohne DOM, testbar in Node).
    Datenformat:
-   Spieler: {id, name, so: 1 wenn er trotz Double-Out mit jedem Feld beenden darf}
+   Spieler: {id, name, so: 1 wenn er trotz Double-Out mit jedem Feld beenden darf, fun: 1 für mehr Kommentare}
    Spiel:   {id, ts, start, dbl, so:[ids mit Single-Out trotz dbl], pl:[ids], turns:[Runde], done, w}
    Runde:   {p: Spieler-id, s: Restpunkte vor der Runde, d:[[m,n,x,y],...], b: 1 wenn überworfen}
    Wurf:    [Multiplikator, Zahl, x_mm, y_mm]  (x,y nur bei Kamera-Erkennung, sonst null) */
@@ -35,9 +35,9 @@
         list.forEach(function (p) { if (p.id === id) p.name = name; });
         return write('dart.players', list);
       },
-      setSingleOut: function (id, on) {
+      setFlag: function (id, key, on) {
         var list = api.players();
-        list.forEach(function (p) { if (p.id === id) { if (on) p.so = 1; else delete p.so; } });
+        list.forEach(function (p) { if (p.id === id) { if (on) p[key] = 1; else delete p[key]; } });
         return write('dart.players', list);
       },
       // Spieler entfernen; deleteData=true löscht auch seine Würfe aus allen Spielen
@@ -88,7 +88,7 @@
         if (!obj || obj.v !== 1 || !Array.isArray(obj.players) || !Array.isArray(obj.games)) return false;
         var pl = api.players(), have = {}, gs = api.games(), hg = {};
         pl.forEach(function (p) { have[p.id] = 1; }); gs.forEach(function (g) { hg[g.id] = 1; });
-        obj.players.forEach(function (p) { if (p && p.id && p.name && !have[p.id]) { var np = { id: String(p.id), name: String(p.name).slice(0, 20) }; if (p.so) np.so = 1; pl.push(np); } });
+        obj.players.forEach(function (p) { if (p && p.id && p.name && !have[p.id]) { var np = { id: String(p.id), name: String(p.name).slice(0, 20) }; if (p.so) np.so = 1; if (p.fun) np.fun = 1; pl.push(np); } });
         obj.games.forEach(function (g) { if (g && g.id && Array.isArray(g.turns) && !hg[g.id]) gs.push(g); });
         gs.sort(function (a, b) { return a.ts - b.ts; });
         if (obj.legacy && typeof obj.legacy === 'object') {

@@ -23,6 +23,8 @@
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
+  var X = window.DartExtras, log = X.createLog(window.indexedDB, 1500, 30), shots = [];
+
   // ---------- Speicher & Spieler ----------
   var mem = {}, ls = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } };
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
@@ -34,8 +36,14 @@
   if (!store.me()) { var meP = store.players().filter(function (p) { return p.name.toLowerCase() === 'arthur'; })[0]; if (meP) store.setMe(meP.id); }
   // Birgit und Renate beenden mit Single-Out (einmalig vorbelegt, danach gilt der Schalter)
   if (!ls.getItem('dart.soSeeded')) {
-    store.players().forEach(function (p) { if (/^(birgit|renate)$/i.test(p.name)) store.setSingleOut(p.id, true); });
+    store.players().forEach(function (p) { if (/^(birgit|renate)$/i.test(p.name)) store.setFlag(p.id, 'so', true); });
     ls.setItem('dart.soSeeded', '1');
+  }
+
+  // … und bekommen mehr Kommentare (ebenfalls nur einmalig vorbelegt)
+  if (!ls.getItem('dart.funSeeded')) {
+    store.players().forEach(function (p) { if (/^(birgit|renate)$/i.test(p.name)) store.setFlag(p.id, 'fun', true); });
+    ls.setItem('dart.funSeeded', '1');
   }
 
   // ---------- Setup ----------
@@ -55,8 +63,19 @@
     $('soutList').innerHTML = sel.map(function (p) {
       return '<label class="switch"><span>' + esc(p.name) + '</span><input type="checkbox" data-id="' + p.id + '" aria-label="Single-Out für ' + esc(p.name) + '"' + (p.so ? ' checked' : '') + '></label>';
     }).join('');
+    renderFun(sel);
   }
-  $('soutList').onchange = function (e) { store.setSingleOut(e.target.getAttribute('data-id'), e.target.checked); };
+  $('soutList').onchange = function (e) { store.setFlag(e.target.getAttribute('data-id'), 'so', e.target.checked); };
+  function renderFun(sel) {
+    $('funBox').classList.toggle('hidden', !$('talk').checked || !sel.length);
+    $('funList').innerHTML = sel.map(function (p) { return '<button class="pchip' + (p.fun ? ' on' : '') + '" data-id="' + p.id + '" aria-pressed="' + !!p.fun + '">' + (p.fun ? '<b><svg class="i"><use href="#i-check"/></svg></b>' : '') + esc(p.name) + '</button>'; }).join('');
+  }
+  $('funList').onclick = function (e) {
+    var b = e.target.closest('.pchip'); if (!b) return;
+    store.setFlag(b.getAttribute('data-id'), 'fun', b.getAttribute('aria-pressed') !== 'true'); renderOuts(store.players());
+  };
+  $('talk').checked = ls.getItem('dart.talk') !== '0';
+  $('talk').onchange = function () { ls.setItem('dart.talk', this.checked ? '1' : '0'); renderOuts(store.players()); };
   $('doubleOut').onchange = function () { renderOuts(store.players()); };
   $('plist').onclick = function (e) {
     var b = e.target.closest('.pchip'); if (!b) return;
@@ -322,7 +341,7 @@
     var all = store.players();
     cfg.so = cfg.dbl ? all.filter(function (p) { return p.so && selected.indexOf(p.id) >= 0; }).map(function (p) { return p.id; }) : [];
     players = selected.map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; })
-      .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, rem: cfg.start, darts: 0, pts: 0 }; });
+      .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, fun: !!pp.fun, rem: cfg.start, darts: 0, pts: 0 }; });
     if (!players.length) { show('setup'); return; }
     gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, so: cfg.so, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
     align.bad = 0; align.lost = false; align.next = 0; clearWarn();
@@ -346,7 +365,7 @@
       if (gameLog && turn.darts.length) { gameLog.turns.push(turnRecord(players[cur], turn, ev().bust)); }
       saveGame(); gameLog = null;
     }
-    show('setup');
+    stopListen(); hideTalk(); show('setup');
   };
 
   function mustDouble() { return SD.needsDouble(cfg, players[cur] && players[cur].id); }
@@ -407,8 +426,7 @@
     var el = e.target.closest('.slot'); if (!el || el.classList.contains('empty')) return;
     var i = +el.getAttribute('data-i');
     openPad('Wurf ' + (i + 1) + ' korrigieren', function (d) {
-      if (d === null) turn.darts.splice(i, 1); else turn.darts[i] = d;
-      hideAlt(); lastTip = null; render(); drawOverlay();
+      fixDart(i, d, 'Tippen');
     });
   };
 
@@ -418,7 +436,15 @@
   function hideAlt() { $('miniAlt').classList.add('hidden'); note(''); }
   function showAlt(d, i) {
     var b = $('miniAlt'); b.textContent = 'Unsicher. War es ' + d.label + '?'; b.classList.remove('hidden');
-    b.onclick = function () { if (turn.darts[i]) { turn.darts[i] = d; lastTip = null; render(); drawOverlay(); say(String(d.pts)); } hideAlt(); };
+    b.onclick = function () { if (turn.darts[i]) { fixDart(i, d, 'Vorschlag'); say(String(d.pts)); } };
+  }
+
+  // Wurf i ersetzen (d = null löscht ihn) und die Korrektur protokollieren
+  function fixDart(i, d, by) {
+    var old = turn.darts[i]; if (!old) return;
+    logFix(old, d, by);
+    if (d) { if (old.lid) d.lid = old.lid; turn.darts[i] = d; } else turn.darts.splice(i, 1);
+    hideAlt(); hideTalk(); lastTip = null; render(); drawOverlay();
   }
 
   // Kleines Kamerabild im Spiel: Scheibe mit den Treffern dieser Runde
@@ -439,12 +465,23 @@
     if (ev().done) return;
     turn.darts.push(d); render();
     var e = ev();
-    say(e.won ? 'Gewonnen!' : e.bust ? 'Überworfen' : String(d.pts));
+    var c = $('talk').checked ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun) : null, basis = e.won ? 'Gewonnen!' : e.bust ? 'Überworfen' : String(d.pts);
+    // „Überworfen“ und „Gewonnen“ stecken schon im Kommentar
+    say(!c ? basis : e.won || e.bust ? c.text : basis + '. ' + c.text, listenSoon);
+    if (c) showTalk(c); else hideTalk();
   }
-  $('btnAdd').onclick = function () { openPad('Wurf eintragen', function (d) { if (d) { hideAlt(); lastTip = null; addDart(d); drawOverlay(); } }, true); };
+  var talkTimer = null;
+  function hideTalk() { clearTimeout(talkTimer); $('talkMsg').classList.add('hidden'); }
+  function showTalk(c) {
+    var m = $('talkMsg'); clearTimeout(talkTimer);
+    m.textContent = c.text; m.className = 'talk' + (/^(max|super|bull|win)$/.test(c.kind) ? ' gross' : '');
+    talkTimer = setTimeout(hideTalk, 5000);
+  }
+  $('btnAdd').onclick = function () { openPad('Wurf eintragen', function (d) { if (d) { hideAlt(); lastTip = null; logMissed(d); addDart(d); drawOverlay(); } }, true); };
 
   $('btnUndo').onclick = function () {
-    if (turn.darts.length) { turn.darts.pop(); }
+    stopListen(); hideTalk();
+    if (turn.darts.length) { logFix(turn.darts[turn.darts.length - 1], null, 'Zurück'); turn.darts.pop(); }
     else if (history.length) {
       var h = history.pop();
       players = h.players; cur = h.cur; turn = { start: h.start, darts: h.darts.slice() };   // ganze Runde zurückholen, erst der nächste Tipp nimmt einen Wurf weg
@@ -456,6 +493,7 @@
 
   $('btnNext').onclick = function () { nextTurn(); };
   function nextTurn(auto) {
+    stopListen(); log.trim();
     var e = ev(), was = players[cur], had = turn.darts.length, short = !e.done;
     if (e.won) {
       if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, false)); gameLog.done = true; gameLog.w = players[cur].id; saveGame(); }
@@ -697,7 +735,19 @@
   }
 
   // ----- Mehr: Spieleliste und Daten -----
+  function saveJson(obj, name) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(obj)], { type: 'application/json' })); a.download = name + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  function showLogInfo() {
+    log.all().then(function (l) {
+      var s = X.logSummary(l), el = $('logInfo'); if (!el) return;
+      el.textContent = s.darts || s.missed ? s.darts + ' Würfe erkannt, davon ' + s.wrong + ' korrigiert. ' + s.missed + ' nachgetragen. ' + s.images + ' Fälle mit Bildern.' : 'Noch keine Würfe mit der Kamera aufgezeichnet.';
+    });
+  }
   function tabMore(c) {
+    setTimeout(showLogInfo, 0);
     var names = {}; c.list.forEach(function (p) { names[p.id] = p.name; });
     var mine = c.games.filter(function (g) { return g.turns.some(function (t) { return t.p === statsPid; }); }).slice(-20).reverse();
     var h = sec('Letzte Spiele');
@@ -708,6 +758,8 @@
         '<div class="gavg"><b>' + (q.darts ? fmt(q.avg3) : '–') + '</b><span>Ø</span></div>' +
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>';
     }).join('') + '</div>';
+    h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
+      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Alles bleibt auf diesem Handy, bis du die Datei selbst weitergibst.</p></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
       (window.DartLegacySeed ? '<div class="row"><button id="legacyBtn" class="ghost">' + ic('up') + 'Daten der alten App übernehmen</button></div>' : '') +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
@@ -925,11 +977,10 @@
       if (confirm('Dieses Spiel löschen? Es fließt dann nicht mehr in die Statistik ein.')) { store.removeGame(ds.gdel); renderStats(); }
       return;
     }
-    if (id === 'exportBtn') {
-      var blob = new Blob([JSON.stringify(store.exportAll())], { type: 'application/json' }), a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'darts-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-    } else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
+    if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
+    else if (id === 'logSave') log.all().then(function (l) { saveJson({ v: 1, ua: navigator.userAgent, log: l }, 'darts-protokoll-'); });
+    else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo); } }
+    else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
     else if (id === 'importBtn') { $('importFile').click(); }
     else if (id === 'legacyBtn') {
       var n = store.importLegacy(window.DartLegacySeed);
@@ -963,12 +1014,103 @@
     }
   });
 
+  // ---------- Fehlerprotokoll ----------
+  // Jeder erkannte Wurf bekommt einen Eintrag; bei Korrekturen kommen die Bilder vorher/nachher dazu.
+  function logId() { return Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+  function shotPts() { var kh = vw / HW; return calPts.map(function (p) { return { x: p.x / kh, y: p.y / kh }; }); }
+  function logShot(d, r, curImg, refImg) {
+    var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
+      score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
+      lean: r.lean || null, thr: thr, angle: Math.round(C.viewAngle(Hhi, HW, HH)), size: [HW, HH] };
+    if (d) d.lid = e.id;
+    shots.push({ e: e, cur: curImg, ref: refImg, pts: shotPts() }); if (shots.length > 4) shots.shift();
+    log.put(e);
+  }
+  // Nur der Ausschnitt mit der Scheibe, damit möglichst wenig vom Raum im Bild ist
+  function cropShot(s) {
+    var m = C.dartMask(C.calibrate(s.pts), HW, HH), x0 = HW, y0 = HH, x1 = 0, y1 = 0, x, y;
+    for (y = 0; y < HH; y++) for (x = 0; x < HW; x++) if (m[y * HW + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0 || y1 <= y0) return null;
+    var c = document.createElement('canvas'), g = c.getContext('2d'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+    function jpg(a) { g.putImageData(new ImageData(new Uint8ClampedArray(a), HW, HH), -x0, -y0); return c.toDataURL('image/jpeg', 0.92); }
+    return { ref: jpg(s.ref), cur: jpg(s.cur), pts: s.pts.map(function (p) { return { x: +(p.x - x0).toFixed(2), y: +(p.y - y0).toFixed(2) }; }) };
+  }
+  function shotOf(id) { return shots.filter(function (s) { return s.e.id === id; })[0]; }
+  function saveFix(s, d, by, heard) {
+    s.e.fix = { to: d ? d.label : null, by: by, ts: Date.now() }; if (heard) s.e.fix.heard = heard;
+    if (!s.e.img && s.e.fix.to !== s.e.found) { try { s.e.img = cropShot(s) || undefined; } catch (err) {} }
+    log.put(s.e);
+  }
+  function logFix(old, d, by) { var s = old && old.lid && shotOf(old.lid); if (s) saveFix(s, d, by, heardNow); }
+  // Wurf von Hand nachgetragen, obwohl die Kamera läuft: Sie hat ihn übersehen oder war unsicher
+  function logMissed(d) {
+    if (!stream || !dmask || !det.baseline || align.lost) return;
+    var s = shots[shots.length - 1];
+    if (!s || s.e.kind !== 'unsure' || s.e.fix) {
+      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, nr: turn.darts.length + 1, thr: thr, angle: Math.round(C.viewAngle(Hhi, HW, HH)), size: [HW, HH] }, cur: grabHi(), ref: det.baseline, pts: shotPts() };
+      shots.push(s); if (shots.length > 4) shots.shift();
+    }
+    d.lid = s.e.id; saveFix(s, d, 'Nachgetragen');
+  }
+
+  // ---------- Korrektur per Sprache ----------
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, heardNow = null, listenTurn = null, listenAgain = 0;
+  $('voice').checked = !!SR && ls.getItem('dart.voice') === '1';
+  function voiceError(t) { $('voiceErr').textContent = t; $('voiceErr').classList.toggle('hidden', !t); if (t) { $('voice').checked = false; ls.setItem('dart.voice', '0'); } }
+  $('voice').onchange = function () {
+    voiceError('');
+    if (!this.checked) { ls.setItem('dart.voice', '0'); stopListen(); return; }
+    if (!SR) { voiceError('Dieser Browser hat keine Spracherkennung. In Chrome auf Android sollte es gehen.'); return; }
+    ls.setItem('dart.voice', '1'); listen();   // gleich hier nach dem Mikrofon fragen, nicht erst mitten im Spiel
+  };
+  function stopListen() { listenAgain = 0; if (rec) { var r = rec; rec = null; try { r.abort(); } catch (e) {} } $('micState').classList.add('hidden'); }
+  function listenSoon() { if ($('voice').checked && phase === 'game' && turn.darts.length) { listenAgain = 1; listen(); } }
+  function listen() {
+    if (!SR) return;
+    var again = listenAgain; stopListen(); listenAgain = again; listenTurn = turn;
+    var r = new SR(); rec = r;
+    r.lang = 'de-DE'; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
+    r.onstart = function () { if (rec === r) $('micState').classList.toggle('hidden', phase !== 'game'); };
+    r.onresult = function (ev2) {
+      if (rec !== r) return;
+      var res = ev2.results[ev2.results.length - 1], texts = [], i;
+      for (i = 0; i < res.length; i++) texts.push(res[i].transcript);
+      heard(texts);
+    };
+    r.onerror = function (ev2) {
+      if (rec !== r) return;
+      if (ev2.error === 'not-allowed' || ev2.error === 'service-not-allowed') { listenAgain = 0; voiceError('Kein Zugriff auf das Mikrofon. Erlaube es in den Einstellungen des Browsers und schalte die Korrektur hier wieder ein.'); note('Spracherkennung aus: kein Zugriff auf das Mikrofon.'); }
+      else if (ev2.error === 'network') { listenAgain = 0; note('Spracherkennung braucht eine Internetverbindung.'); }
+    };
+    // Kam nichts Brauchbares, einmal weiter zuhören
+    r.onend = function () { if (rec !== r) return; rec = null; $('micState').classList.add('hidden'); if (listenAgain > 0 && phase === 'game') { listenAgain--; listen(); } };
+    try { r.start(); } catch (e) { rec = null; }
+  }
+  // texts = mögliche Schreibweisen desselben Satzes, die wahrscheinlichste zuerst
+  function heard(texts) {
+    if (phase !== 'game') return;
+    var all = texts.map(function (t) { return { t: t, p: X.parseCorrection(t) }; }), hit = all.filter(function (a) { return a.p && !a.p.key; })[0], key = all.filter(function (a) { return a.p; })[0];
+    if (!key) return;   // kein „falsch“: nichts tun und nichts speichern
+    if (!hit) {
+      log.put({ id: logId(), ts: Date.now(), kind: 'voice', heard: texts });
+      note('Verstanden: „' + texts[0] + '“. Sage zum Beispiel „Falsch, Triple 20“.'); listenAgain = 1; return;
+    }
+    listenAgain = 0;
+    if (listenTurn !== turn || !turn.darts.length) { note('Die Runde ist schon vorbei. Tippe auf „Zurück“ und korrigiere dann.'); return; }
+    var p = hit.p, i = p.which == null ? turn.darts.length - 1 : p.which;
+    if (!turn.darts[i]) { note('Diesen Wurf gibt es in der Runde noch nicht.'); return; }
+    var d = p.remove ? null : C.dart(p.m, p.n), was = turn.darts[i].label;
+    heardNow = texts; fixDart(i, d, 'Sprache'); heardNow = null;
+    note('Wurf ' + (i + 1) + ': ' + was + (d ? ' durch ' + d.label + ' ersetzt.' : ' gelöscht.'));
+    say(d ? 'Korrigiert. ' + d.pts : 'Gelöscht');
+  }
+
   // ---------- Ansage ----------
-  function say(t) {
-    if (!soundOn || !('speechSynthesis' in window)) return;
+  function say(t, then) {
+    if (!soundOn || !('speechSynthesis' in window)) { if (then) then(); return; }
     try {
       speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; speechSynthesis.speak(u);
+      var u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; if (then) u.onend = then; say.u = u; speechSynthesis.speak(u);   // Verweis halten, sonst kommt onend manchmal nicht
     } catch (e) {}
   }
   $('btnSound').onclick = function () { soundOn = !soundOn; this.classList.toggle('muted', !soundOn); this.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); };
@@ -1079,10 +1221,12 @@
     if (r.status === 'hand') { setStatus('Hand oder großes Objekt im Bild'); return; }
     if (r.status === 'shadow') { det.recheck = now + 1500; setStatus('Nur ein Schatten – bereit'); return; }
     if (r.status === 'none') { setStatus('Bereit – wirf!'); return; }
+    var before = det.baseline;
     det.baseline = now2; det.still = frame; det.handN = 0; det.onBoard = true; det.full = left || det.full;
-    if (r.status === 'unsure') { setStatus('Nicht sicher erkannt. Wurf bitte über „Wurf“ eintragen.'); return; }
+    if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. Wurf bitte über „Wurf“ eintragen.'); return; }
     var kh = vw / HW, vx = r.tip.x * kh, vy = r.tip.y * kh, d = dartAt(C.apply(H, vx, vy));
     lastTip = { x: vx, y: vy, label: d.label };
+    logShot(d, r, now2, before);
     hideAlt(); addDart(d); drawOverlay();
     if (r.alt && r.margin < 0.5) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
     setStatus('Falsch? Oben auf den Wurf tippen.');

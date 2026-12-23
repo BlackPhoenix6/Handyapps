@@ -159,6 +159,12 @@ summary .chev{transition:transform .15s}details[open] summary .chev{transform:ro
 .mini-hit b{display:block;font:900 52px/1 var(--display);color:var(--gold)}
 .mini-hit span{font:800 24px/1.1 var(--display);color:var(--txt)}
 .mini-status{margin-top:4px;color:var(--dim);font-size:14px;line-height:1.3;min-height:36px}
+.talk{position:fixed;z-index:60;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:min(calc(100vw - 24px),460px);padding:12px 18px;border-radius:var(--r-md);background:#2b2208;color:#f4d98a;box-shadow:inset 0 0 0 1.5px var(--gold),0 10px 30px rgba(0,0,0,.5);font-size:17px;line-height:1.3;font-weight:600;text-align:center;pointer-events:none}
+.talk.gross{background:#221747;color:#e4dbff;box-shadow:inset 0 0 0 1.5px var(--accent),0 10px 30px rgba(0,0,0,.5)}
+.mic{color:var(--accent)}
+/* Platz sparen: Zuhören oder Rückfrage ersetzt den Statustext */
+#miniStatus:has(~ #micState:not(.hidden)),#miniStatus:has(~ #miniAlt:not(.hidden)){display:none}
+#funList{padding:8px 0 6px}#funList .pchip{min-height:46px}
 #miniAlt{margin-top:6px;min-height:44px;padding:6px 12px;font-size:15px;color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold)}
 .note{margin-top:8px;padding:10px 14px;border-radius:var(--r-md);background:var(--gold-d);color:#f4d98a;font-size:15px;font-weight:600}
 /* Video läuft weiter, ist aber nicht zu sehen */
