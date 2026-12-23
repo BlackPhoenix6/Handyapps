@@ -6,6 +6,7 @@
 
   // ---------- Zustand ----------
   var stream = null, vw = 0, vh = 0, DW = 640, DH = 360, K = 1;
+  var hi = document.createElement('canvas'), hctx = null, HW = 960, HH = 540, Hhi = null, dmask = null, miniBox = null;
   var small = document.createElement('canvas'), sctx = null;
   var calPts = [], H = null, Hinv = null, mask = null;
   var phase = 'setup';                     // setup | cal | game
@@ -77,7 +78,8 @@
     $('cal').classList.toggle('hidden', p !== 'cal');
     $('game').classList.toggle('hidden', p !== 'game');
     $('camwrap').classList.toggle('hidden', !stream || p === 'setup');
-    $('zoomRow').classList.toggle('hidden', !zoomCaps || p === 'setup');
+    $('zoomRow').classList.toggle('hidden', !zoomCaps || p !== 'cal');
+    document.body.classList.toggle('ingame', p === 'game'); setBig(false);
     document.body.classList.toggle('nocam', !stream || p === 'setup');
     $('btnNew').classList.toggle('hidden', p === 'setup');
     if (p === 'setup') renderPlayers();
@@ -85,7 +87,11 @@
     drawOverlay();
   }
 
-  function setStatus(t) { $('status').textContent = t; }
+  function setStatus(t) { $('status').textContent = t; $('miniStatus').textContent = t; }
+  // Im Spiel ist die Kamera klein; Tippen zeigt sie groß
+  function setBig(on) { document.body.classList.toggle('cambig', !!on); }
+  $('miniBtn').onclick = function () { setBig(true); };
+  $('camSmall').onclick = function () { setBig(false); };
 
   // ---------- Kamera ----------
   async function startCamera() {
@@ -104,6 +110,9 @@
     document.documentElement.style.setProperty('--ar', (vw / vh).toFixed(4));
     small.width = DW; small.height = DH;
     sctx = small.getContext('2d', { willReadFrequently: true });
+    // Pfeile werden in höherer Auflösung gesucht als Bewegung
+    HW = Math.min(960, vw); HH = Math.round(HW * vh / vw); hi.width = HW; hi.height = HH;
+    hctx = hi.getContext('2d', { willReadFrequently: true });
     track = stream.getVideoTracks()[0];
     zoomCaps = null;
     try {
@@ -190,7 +199,17 @@
     H = calPts.length === 4 ? C.calibrate(calPts) : null;
     Hinv = H ? C.invert(H) : null;
     mask = null;
-    if (H) mask = C.buildMask(H, DW, DH, K, 200);
+    dmask = null; miniBox = null;
+    if (!H) return;
+    mask = C.buildMask(H, DW, DH, K, 200);
+    var kh = vw / HW;
+    Hhi = C.calibrate(calPts.map(function (p) { return { x: p.x / kh, y: p.y / kh }; }));
+    dmask = C.dartMask(Hhi, HW, HH);
+    // Ausschnitt für das kleine Kamerabild: die Scheibe mit etwas Rand
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (var i = 0; i < 36; i++) { var b = C.polar(i * 10, 190), q = C.apply(Hinv, b.x, b.y); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    var s = Math.max(x1 - x0, y1 - y0);
+    miniBox = { x: (x0 + x1 - s) / 2, y: (y0 + y1 - s) / 2, s: s };
   }
   function updateCalUi() {
     var n = calPts.length;
@@ -199,7 +218,11 @@
       : (calAuto ? 'Scheibe erkannt. Liegt das Raster genau auf der Scheibe und steht die <b>20 oben</b>? Dann <b>Fertig</b>. Sonst „Drehen“ oder Punkte verschieben.'
                  : 'Passt das Raster auf die Scheibe? Sonst Punkte verschieben.');
     $('calDone').disabled = n < 4;
-    if (n === 4) { H = C.calibrate(calPts); Hinv = H ? C.invert(H) : null; }
+    if (n === 4) {
+      H = C.calibrate(calPts); Hinv = H ? C.invert(H) : null;
+      var va = H ? C.viewAngle(H, vw, vh) : null;
+      if (va !== null && va < 20) $('calText').innerHTML += '<br><span class="warnline">Die Kamera steht fast genau vor der Scheibe. Von dort verdeckt der Flight oft die Spitze. Stell das Handy weiter zur Seite, dann trifft die Erkennung deutlich besser.</span>';
+    }
     drawOverlay();
   }
   $('calReset').onclick = function () { calPts = []; H = null; Hinv = null; calAuto = false; autoTry = false; updateCalUi(); };
@@ -324,16 +347,17 @@
 
   function render() {
     var e = ev(), p = players[cur], prev = lastBig;
-    var others = players.map(function (pl, i) {
-      return i === cur ? '' : '<div class="mini"><span class="mn">' + esc(pl.name) + '</span><b>' + pl.rem + '</b><span class="ma">Ø ' + avgOf(pl) + '</span></div>';
-    }).join('');
-    var sub = e.done ? '<span class="cta">Pfeile ziehen, dann „Weiter“</span>' : 'Wurf ' + (turn.darts.length + 1) + ' von 3';
+    var sub = e.done ? 'Pfeile ziehen, dann „Weiter“' : 'Wurf ' + (turn.darts.length + 1) + ' von 3';
     var co = !e.done && !e.bust ? SD.checkout(e.rem, 3 - turn.darts.length, cfg.dbl) : null;
-    if (co) sub += '<b class="fin">Finish ' + co.join(' ') + '</b>';
-    var tsum = !turn.darts.length ? '' : e.bust ? '<span class="tsum bust">Überworfen</span>' : '<span class="tsum">−' + (turn.start - e.rem) + '</span>';
-    $('board').innerHTML = '<div class="hero"><div class="hero-top"><span class="pname">' + esc(p.name) + '</span><span class="avg">Ø ' + avgOf(p) + '</span></div>' +
-      '<div class="bigrow"><div class="bignum" id="bigRem">' + e.rem + '</div>' + tsum + '</div><div class="hero-sub">' + sub + '</div></div>' +
-      (others ? '<div class="others">' + others + '</div>' : '');
+    if (co) sub = '<b class="fin">Finish ' + co.join(' ') + '</b>';
+    $('board').innerHTML = '<div class="score" role="table" aria-label="Spielstand"><div class="srow shead" role="row"><span role="columnheader">Name</span><span role="columnheader">Punkte</span><span role="columnheader">Rest</span></div>' +
+      players.map(function (pl, i) {
+        var on = i === cur, pts = on ? (e.bust ? 'Bust' : turn.darts.length ? turn.start - e.rem : '–') : pl.last == null ? '–' : pl.last;
+        return '<div class="srow' + (on ? ' on' : '') + '" role="row"' + (on ? ' aria-current="true"' : '') + '><span class="sname" role="cell"><b>' + esc(pl.name) + '</b><small>' + (on ? sub : 'Ø ' + avgOf(pl)) + '</small></span>' +
+          '<span class="spts' + (on && e.bust ? ' bust' : '') + '" role="cell">' + pts + '</span><span class="srest" role="cell"' + (on ? ' id="bigRem"' : '') + '>' + (on ? e.rem : pl.rem) + '</span></div>';
+      }).join('') + '</div>';
+    var onRow = $('board').querySelector('.srow.on');
+    if (prev.id !== p.id && players.length > 3 && onRow.scrollIntoView) onRow.scrollIntoView({ block: 'nearest' });
     if (prev.id === p.id && prev.val != null && prev.val !== e.rem) tween($('bigRem'), prev.val, e.rem);
     if (prev.id !== p.id || prev.val !== e.rem) $('sr').textContent = p.name + ', Rest ' + e.rem;
     lastBig = { id: p.id, val: e.rem };
@@ -345,6 +369,9 @@
                 : '<div class="slot empty">' + (i + 1) + '</div>';
     }
     lastDarts = turn.darts.length;
+    var ld = turn.darts[turn.darts.length - 1];
+    $('miniHit').innerHTML = ld ? '<b>' + ld.label + '</b> ' + ld.pts + ' Punkte' : '<span>' + esc(p.name) + ' wirft</span>';
+    drawMini();
     $('chips').innerHTML = chips;
     var m = $('turnMsg');
     m.className = 'turnmsg hidden';
@@ -364,6 +391,20 @@
       lastTip = null; render(); drawOverlay();
     });
   };
+
+  // Kleines Kamerabild im Spiel: Scheibe mit den Treffern dieser Runde
+  function drawMini() {
+    if (phase !== 'game' || !stream || !miniBox || !Hinv || $('video').readyState < 2) return;
+    var cv = $('miniCv'), c = cv.getContext('2d'), S = cv.width, f = S / miniBox.s;
+    c.fillStyle = '#0b0e12'; c.fillRect(0, 0, S, S);
+    c.drawImage($('video'), -miniBox.x * f, -miniBox.y * f, vw * f, vh * f);
+    turn.darts.forEach(function (d, i) {
+      if (d.x == null) return;
+      var q = C.apply(Hinv, d.x, d.y), x = (q.x - miniBox.x) * f, y = (q.y - miniBox.y) * f, last = i === turn.darts.length - 1;
+      c.lineWidth = last ? 5 : 3; c.strokeStyle = '#0b0e12'; c.beginPath(); c.arc(x, y, last ? 15 : 9, 0, 7); c.stroke();
+      c.lineWidth = last ? 3 : 2; c.strokeStyle = last ? COL.gold : '#fff'; c.beginPath(); c.arc(x, y, last ? 15 : 9, 0, 7); c.stroke();
+    });
+  }
 
   function addDart(d) {
     if (ev().done) return;
@@ -394,7 +435,7 @@
     history.push({ players: JSON.parse(JSON.stringify(players)), cur: cur, start: turn.start, darts: turn.darts.slice(), tl: gameLog ? gameLog.turns.length : 0 });
     if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, e.bust)); saveGame(); }
     var p = players[cur];
-    p.rem = e.rem; p.darts += turn.darts.length; p.pts += e.bust ? 0 : turn.start - e.rem;
+    p.rem = e.rem; p.darts += turn.darts.length; p.pts += e.bust ? 0 : turn.start - e.rem; p.last = e.bust ? 0 : turn.start - e.rem;
     cur = (cur + 1) % players.length;
     turn = { start: players[cur].rem, darts: [] };
     lastTip = null; det.rebase = true; det.changed = false;
@@ -900,6 +941,7 @@
   $('btnSound').onclick = function () { soundOn = !soundOn; this.classList.toggle('muted', !soundOn); this.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); };
 
   // ---------- Erkennung ----------
+  function grabHi() { hctx.drawImage($('video'), 0, 0, HW, HH); return hctx.getImageData(0, 0, HW, HH).data; }
   function grab() {
     sctx.drawImage($('video'), 0, 0, DW, DH);
     var d = sctx.getImageData(0, 0, DW, DH).data, g = new Uint8Array(DW * DH);
@@ -945,28 +987,36 @@
   function tick() {
     if (!stream || phase !== 'game' || !mask || !sctx || $('video').readyState < 2) return;
     var now = performance.now(), frame = grab();
-    if (!det.prev) { det.prev = frame; det.baseline = frame; det.lastMotion = now; det.rebase = true; return; }
+    drawMini();
+    if (!det.prev) { det.prev = frame; det.baseline = grabHi(); det.lastMotion = now; det.rebase = true; return; }
     var moving = C.motionCount(frame, det.prev, mask, 25) > 30;
     det.prev = frame;
-    if (moving) { det.lastMotion = now; det.changed = true; setStatus('Bewegung…'); return; }
+    if (moving) { det.recheck = 0; det.lastMotion = now; det.changed = true; setStatus('Bewegung…'); return; }
     var still = now - det.lastMotion;
     if (det.rebase) {
-      if (still > 900) { det.baseline = frame; det.rebase = false; det.changed = false; setStatus('Bereit – wirf!'); }
+      if (still > 900) { det.baseline = grabHi(); det.rebase = false; det.changed = false; setStatus('Bereit – wirf!'); }
       else setStatus('Warte auf ruhiges Bild…');
       return;
     }
     if (still > 1200 && !moving) checkAlign(now);
-    if (align.lost || ev().done || !det.changed || still < 600) return;
+    if (det.recheck && now > det.recheck && !align.lost && !ev().done) {
+      det.recheck = 0;
+      if (C.findDart(grabHi(), det.baseline, dmask, HW, HH, { thr: thr, H: Hhi }).status === 'shadow') { det.baseline = grabHi(); setStatus('Bereit – wirf!'); return; }
+      det.changed = true;
+    }
+    if (align.lost || ev().done || !det.changed || still < 600 || !dmask) return;
     det.changed = false;
-    var r = C.detectDart(frame, det.baseline, mask, DW, DH, { thr: thr });
-    if (r.status === 'hand') { setStatus('Hand oder großes Objekt im Bild – ignoriert'); return; }
+    var now2 = grabHi(), r = C.findDart(now2, det.baseline, dmask, HW, HH, { thr: thr, H: Hhi });
+    if (r.status === 'hand') { setStatus('Hand oder großes Objekt im Bild'); return; }
+    if (r.status === 'shadow') { det.recheck = now + 1500; setStatus('Nur ein Schatten – bereit'); return; }
+    if (r.status === 'unsure') { det.baseline = now2; setStatus('Nicht sicher erkannt. Wurf bitte über „Wurf“ eintragen.'); return; }
     if (r.status !== 'dart') { setStatus('Bereit – wirf!'); return; }
-    var vx = r.tip.x * K, vy = r.tip.y * K, b = C.apply(H, vx, vy), d = C.scoreAt(b.x, b.y);
+    var kh = vw / HW, vx = r.tip.x * kh, vy = r.tip.y * kh, b = C.apply(H, vx, vy), d = C.scoreAt(b.x, b.y);
     d.x = Math.round(b.x); d.y = Math.round(b.y);
-    det.baseline = frame;
+    det.baseline = now2;
     lastTip = { x: vx, y: vy, label: d.label };
     addDart(d); drawOverlay();
-    setStatus('Erkannt: ' + d.label + ' (' + d.pts + ') – falsch? Auf den Wurf tippen.');
+    setStatus('Falsch? Oben auf den Wurf tippen.');
   }
   setInterval(tick, 110);
 

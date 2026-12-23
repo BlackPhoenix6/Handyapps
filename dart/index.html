@@ -44,10 +44,15 @@
 </header>
 
 <div id="camwrap" class="camcol hidden">
+  <div id="mini" class="mini-cam">
+    <button id="miniBtn" aria-label="Kamera groß anzeigen"><canvas id="miniCv" width="320" height="320"></canvas></button>
+    <div class="mini-info"><div id="miniHit" class="mini-hit"></div><div id="miniStatus" class="mini-status"></div></div>
+  </div>
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
     <div id="status" class="status"></div>
+    <button id="camSmall" class="pill">Verkleinern</button>
   </div>
   <div id="camWarn" class="camwarn hidden" role="alert">
     <span id="camWarnText"></span>

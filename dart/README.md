@@ -5,15 +5,22 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
 
 ## Benutzen (Kurzfassung)
 1. Handy so aufstellen, dass die **ganze Scheibe** im Bild ist, möglichst fest (Stativ, Ständer).
-   Schräg von der Seite oder von unten ist besser als von vorn, damit der Werfer nicht im Bild steht.
+   Stell es **schräg zur Seite oder nach unten**, etwa 30 bis 40°. Von vorn verdeckt der Flight oft die Spitze,
+   und die Erkennung trifft deutlich schlechter. Die App weist beim Einmessen darauf hin.
 2. **Kamera einmessen**: Die App sucht die Scheibe automatisch (rote/grüne Ringe, die 20 sollte oben im Bild sein).
-   Das grüne Raster muss danach auf der Scheibe liegen, sonst „↻ Drehen“ oder die Punkte verschieben.
+   Das lila Raster muss danach auf der Scheibe liegen, sonst „↻ Drehen“ oder die Punkte verschieben.
    Klappt die Suche nicht (z. B. wenig Licht, ungewöhnliche Farben): die 4 Drahtkreuzungen am äußeren
    Doppelring antippen (20|1 oben, 6|10 rechts, 3|19 unten, 11|14 links).
    Die Kalibrierung wird gespeichert, solange die Kamera nicht bewegt wird.
 3. Werfen. Nach jedem Pfeil wartet die App kurz auf ein ruhiges Bild und trägt den Wurf ein.
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
 4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
+
+## Spielbildschirm
+Oben steht je Spieler Name, Punkte dieser Aufnahme und Rest, darunter die drei Würfe zum Korrigieren. Unten zeigt ein kleines Kamerabild die Scheibe mit den erkannten Treffern. Tippe darauf, um die Kamera groß zu sehen.
+
+## Wie Pfeile erkannt werden
+Die App vergleicht das Bild vor und nach dem Wurf in Farbe. Stellen, die nur dunkler oder heller geworden sind, gelten als Schatten. Aus der Einmessung weiß sie, wie ein Pfeil im Raum steht, und sucht die Lage, die am besten zu Spitze, Schaft und Flight passt. Passt nichts gut genug, trägt sie keinen Wurf ein und bittet um Eingabe. `test/detect.test.js` prüft das an gerenderten Szenen mit Schatten, Wackeln und Lichtwechsel.
 
 ## Checkout-Hilfe
 Ab 170 Rest zeigt die App unter der Restzahl einen Weg zum Finish, passend zu den Darts, die in der Runde noch übrig sind, zum Beispiel „Finish T20 T20 Bull“ oder „Finish T19 D12“. Bevorzugt werden kurze Wege, T20 und T19 zum Aufbauen und gut teilbare Doppel wie D16 und D20. Bei Restzahlen ohne möglichen Weg (etwa 169 oder 159) erscheint kein Vorschlag.

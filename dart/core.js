@@ -193,6 +193,243 @@
   }
 
 
+  // ---- Pfeil-Erkennung in Farbe -----------------------------------------
+  // Bildrichtung, in die ein Pfeil aus der Scheibe ragt (Projektion der Scheibennormalen).
+  // b2i: Scheibe (mm) -> Bild (px). Rückgabe: Funktion (x,y mm, Höhe mm) -> Bildpunkt, oder null
+  function poseOf(b2i, w, h) {
+    var S = [1, 0, -w / 2, 0, 1, -h / 2, 0, 0, 1], M = [], r, c, k;
+    for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) { var v = 0; for (k = 0; k < 3; k++) v += S[3 * r + k] * b2i[3 * k + c]; M.push(v); }
+    var den = M[7] * M[7] - M[6] * M[6], f2 = 0;
+    var n1 = M[0] * M[0] + M[3] * M[3], n2 = M[1] * M[1] + M[4] * M[4], cr = M[6] * M[7];
+    // zwei Bedingungen für die Brennweite, die besser bestimmte zählt
+    if (Math.abs(den) > Math.abs(cr)) f2 = (n1 - n2) / den; else if (cr) f2 = -(M[0] * M[1] + M[3] * M[4]) / cr;
+    var f = f2 > 0 ? Math.sqrt(f2) : 0;
+    if (!(f > 0.6 * w && f < 5 * w)) f = 0.95 * w;
+    var a = [M[0] / f, M[3] / f, M[6]], b = [M[1] / f, M[4] / f, M[7]], t = [M[2] / f, M[5] / f, M[8]];
+    var sc = 2 / (Math.hypot(a[0], a[1], a[2]) + Math.hypot(b[0], b[1], b[2]));
+    if (t[2] < 0) sc = -sc;
+    a = a.map(function (q) { return q * sc; }); b = b.map(function (q) { return q * sc; }); t = t.map(function (q) { return q * sc; });
+    var n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    if (n[2] > 0) n = n.map(function (q) { return -q; });   // zur Kamera hin
+    var proj = function (x, y, z) {
+      var X = a[0] * x + b[0] * y + n[0] * z + t[0], Y = a[1] * x + b[1] * y + n[1] * z + t[1], Z = a[2] * x + b[2] * y + n[2] * z + t[2];
+      return { x: w / 2 + f * X / Z, y: h / 2 + f * Y / Z };
+    };
+    return isFinite(proj(0, 0, 100).x) ? proj : null;
+  }
+
+  // Winkel zwischen Blickrichtung und Scheibennormale in Grad (0 = genau von vorn)
+  function viewAngle(Hm, w, h) {
+    var pose = poseOf(invert(Hm), w, h); if (!pose) return null;
+    var c = pose(0, 0, 0), t = pose(0, 0, 100), a = pose(50, 0, 0), b = pose(0, 50, 0);
+    var side = Math.hypot(t.x - c.x, t.y - c.y) / 100, flat = Math.max(Math.hypot(a.x - c.x, a.y - c.y), Math.hypot(b.x - c.x, b.y - c.y)) / 50;
+    return Math.asin(Math.min(1, side / flat)) * 180 / Math.PI;
+  }
+
+  // Bildbereich, in dem Pfeile zu sehen sein können: Scheibe plus der Raum bis 150 mm davor
+  function dartMask(Hm, w, h) {
+    var pose = poseOf(invert(Hm), w, h), mask = buildMask(Hm, w, h, 1, 200), t = calTargets();
+    if (pose) [50, 100, 150].forEach(function (z) {
+      var Hz = calibrate(t.map(function (p) { return pose(p.x, p.y, z); })), m = Hz && buildMask(Hz, w, h, 1, 185);
+      if (m) for (var i = 0; i < m.length; i++) if (m[i]) mask[i] = 1;
+    });
+    return mask;
+  }
+
+  // Kleiner Bildversatz (Wackeln) zwischen Referenz und aktuellem Bild, in ganzen Pixeln
+  function findShift(cur, ref, mask, w, h, max) {
+    var idx = [], x, y;
+    for (y = max + 1; y < h - max - 1; y += 4) for (x = max + 1 + (y % 3); x < w - max - 1; x += 5) if (mask[y * w + x]) idx.push(y * w + x);
+    var best = Infinity, bx = 0, by = 0;
+    for (var dy = -max; dy <= max; dy++) for (var dx = -max; dx <= max; dx++) {
+      var s = 0, o = dy * w + dx;
+      for (var i = 0; i < idx.length; i++) { var d = cur[4 * idx[i] + 1] - ref[4 * (idx[i] + o) + 1]; s += Math.min(60, d < 0 ? -d : d); }
+      s += (Math.abs(dx) + Math.abs(dy)) * idx.length * 0.02;
+      if (s < best) { best = s; bx = dx; by = dy; }
+    }
+    return { x: bx, y: by };
+  }
+
+  // Neuen Pfeil in RGBA-Bildern finden. Schatten (alle Farben gleich stark abgedunkelt) zählen nicht.
+  // opts: thr, H (Bild -> mm). Rückgabe: {status:'none'|'shadow'|'hand'|'unsure'|'dart', tip}
+  function findDart(cur, ref, mask, w, h, opts) {
+    var o = opts || {}, thr = o.thr || 35, n = w * h, i, c, k;
+    var b2i = o.H ? invert(o.H) : null, pose = b2i ? poseOf(b2i, w, h) : null;
+    var c0 = b2i ? apply(b2i, 0, 0) : null, e0 = b2i ? apply(b2i, 50, 0) : null, e1 = b2i ? apply(b2i, 0, 50) : null;
+    var pxmm = b2i ? (Math.hypot(e0.x - c0.x, e0.y - c0.y) + Math.hypot(e1.x - c0.x, e1.y - c0.y)) / 100 : w / 700;
+
+    var sh = findShift(cur, ref, mask, w, h, 3), so = sh.y * w + sh.x;
+    // Belichtung / Weißabgleich: mittleres Verhältnis je Farbkanal
+    var gain = [1, 1, 1], cnt = 0;
+    for (c = 0; c < 3; c++) {
+      var q = [];
+      for (i = 0; i < n; i += 13) if (mask[i] && i + so >= 0 && i + so < n && ref[4 * (i + so) + c] > 50) q.push(cur[4 * i + c] / ref[4 * (i + so) + c]);
+      if (q.length > 50) { q.sort(function (a, b) { return a - b; }); gain[c] = q[q.length >> 1]; }
+    }
+
+    // 0 = gleich, 1 = Pfeil-Kandidat, 2 = nur heller/dunkler (Schatten)
+    var cls = new Uint8Array(n), strong = 0, soft = 0;
+    for (var y = 5; y < h - 5; y++) for (var x = 5; x < w - 5; x++) {
+      i = y * w + x;
+      if (!mask[i]) continue;
+      cnt++;
+      var j = i + so, dmax = 0;
+      for (c = 0; c < 3; c++) { var d0 = Math.abs(cur[4 * i + c] - ref[4 * j + c] * gain[c]); if (d0 > dmax) dmax = d0; }
+      if (dmax <= thr) continue;
+      // Kanten (Drähte, Feldgrenzen) dürfen um einen Pixel wandern; zugleich auf Schatten prüfen
+      var same = false, shade = false;
+      for (var dy = -1; dy <= 1 && !same; dy++) for (var dx = -1; dx <= 1; dx++) {
+        var jj = 4 * (j + dy * w + dx), dm = 0, lo = 9, hi = 0;
+        for (c = 0; c < 3; c++) {
+          var rv = ref[jj + c] * gain[c], cv = cur[4 * i + c], df = Math.abs(cv - rv), ra = (cv + 6) / (rv + 6);
+          if (df > dm) dm = df; if (ra < lo) lo = ra; if (ra > hi) hi = ra;
+        }
+        if (dm <= thr * 0.8) { same = true; break; }
+        if (lo > 0.36 && hi < 2.2 && hi - lo < 0.17 * (hi + lo) / 2 + 0.02 + 10 / (Math.min(ref[jj], ref[jj + 1], ref[jj + 2]) + 20)) shade = true;
+      }
+      if (same) continue;
+      if (shade) { cls[i] = 2; soft++; } else { cls[i] = 1; strong++; }
+    }
+    var minA = Math.max(10, 45 * pxmm * pxmm);
+    if (strong > 0.09 * cnt) return { status: 'hand', strong: strong, soft: soft };
+    if (strong < minA) return { status: soft > 3 * minA ? 'shadow' : 'none', strong: strong, soft: soft };
+
+    // Einzelne Sprenkel (Rauschen, Schattenränder) entfernen, dann muss genug übrig bleiben
+    var clean = new Uint8Array(n), kept = 0, pos = [];
+    for (i = 0; i < n; i++) {
+      if (cls[i] === 2) { clean[i] = 2; continue; }
+      if (cls[i] !== 1) continue;
+      var nb = 0;
+      for (var ay = -1; ay <= 1; ay++) for (var ax = -1; ax <= 1; ax++) if (cls[i + ay * w + ax] === 1) nb++;
+      if (nb >= 5) { clean[i] = 1; kept++; pos.push(i); } else clean[i] = 2;
+    }
+    for (i = 0; i < n; i++) {
+      if (!mask[i]) clean[i] = 4;
+      else if (!clean[i]) { var jr = 4 * Math.max(0, Math.min(n - 1, i + so)); if (Math.max(ref[jr] * gain[0], ref[jr + 1] * gain[1], ref[jr + 2] * gain[2]) < 75) clean[i] = 3; }
+    }
+    var out = { strong: strong, soft: soft, area: kept };
+    if (kept < minA) { out.status = soft > 3 * minA ? 'shadow' : 'none'; return out; }
+    // großer Schatten auf der Scheibe und nur ein paar Sprenkel: kein Pfeil
+    if (soft > 0.04 * cnt && kept < 0.0045 * cnt) { out.status = 'shadow'; return out; }
+    if (!pose) { out.status = 'unsure'; return out; }
+
+    // Suchbereich: Scheibenkoordinaten der dichtesten Stelle, großzügig erweitert
+    var CS = 16, gw = Math.ceil(w / CS), cells = {}, bc = -1, bn = 0;
+    pos.forEach(function (q2) { var key = ((q2 / w / CS) | 0) * gw + (((q2 % w) / CS) | 0); cells[key] = (cells[key] || 0) + 1; if (cells[key] > bn) { bn = cells[key]; bc = key; } });
+    var mid = apply(o.H, (bc % gw + 0.5) * CS, (((bc / gw) | 0) + 0.5) * CS);
+    function val(x, y) { x = Math.round(x); y = Math.round(y); return x < 5 || y < 5 || x >= w - 5 || y >= h - 5 ? 4 : clean[y * w + x]; }
+    // Veränderte Stellen ausgedünnt: je Kachel ein Punkt, damit der dünne Schaft so viel zählt wie der breite Flight
+    var TS = Math.max(3, Math.round(6 * pxmm)), tiles = {}, SX = [], SY = [], SW = [], wsum = 0;
+    pos.forEach(function (q2) { var X = q2 % w, Y = (q2 / w) | 0, key = ((Y / TS) | 0) * 4096 + ((X / TS) | 0), T = tiles[key] || (tiles[key] = [0, 0, 0]); T[0] += X; T[1] += Y; T[2]++; });
+    var tl = Object.keys(tiles).map(function (key) { 
+      var T = tiles[key], nb = 0; key = +key;
+      for (var a5 = -2; a5 <= 2; a5++) for (var b5 = -2; b5 <= 2; b5++) if (tiles[key + a5 * 4096 + b5]) nb++;
+      T[3] = nb; return T;   // viele Nachbarn = Fläche (Flight), wenige = dünne Linie (Schaft, Nadel)
+    }).filter(function (T) { return T[2] >= 3; });
+    tl.sort(function (a, b) { return b[2] - a[2]; }); tl = tl.slice(0, 140);
+    var full = tl.length ? tl[0][2] : 1;
+    tl.forEach(function (T) { var wt = Math.min(1, 3 * T[2] / full) / T[3]; SX.push(T[0] / T[2]); SY.push(T[1] / T[2]); SW.push(wt); wsum += wt; });
+    // Anteil der veränderten Stellen, die der Pfeil erklärt
+    function covered(p0, dx, dy, L) {
+      var got = 0, ux = dx / L, uy = dy / L, slim = 5 * pxmm, wide = 21 * pxmm;
+      for (var i2 = 0; i2 < SX.length; i2++) {
+        var qx = SX[i2] - p0.x, qy = SY[i2] - p0.y, t = qx * ux + qy * uy, v = Math.abs(qy * ux - qx * uy);
+        // Schaft: schmales Band. Flight: Umkreis um das hintere Stück der Achse
+        var back = t < 0.76 * L ? 0.76 * L - t : t > L ? t - L : 0;
+        if ((t > -2 && t < L && v < slim) || Math.hypot(back, v) < wide) got += SW[i2];
+      }
+      return got / wsum;
+    }
+    // Wie gut passt ein Pfeil mit Spitze (x,y) mm und Neigung (lx,ly)? Farbe zählt voll, Schatten wenig, Unverändertes dagegen.
+    var LEN = 146, R1 = 9 * pxmm;
+    var HX = (bc % gw + 0.5) * CS, HY = (((bc / gw) | 0) + 0.5) * CS;
+    function score(p0, x, y, lx, ly) {
+      var pe = pose(x + lx * LEN, y + ly * LEN, LEN), dx = pe.x - p0.x, dy = pe.y - p0.y, L = Math.hypot(dx, dy) || 1;
+      // schnell aussortieren: der Pfeil muss an der dichtesten Stelle vorbeiführen
+      var ht = Math.max(0, Math.min(1, ((HX - p0.x) * dx + (HY - p0.y) * dy) / (L * L)));
+      if (Math.hypot(HX - p0.x - dx * ht, HY - p0.y - dy * ht) > 30 * pxmm + CS / 2) return -99;
+      var nx = -dy / L, ny = dx / L, sc = 0, t, v;
+      for (var z = 3; z < 116; z += z < 26 ? 4 : 7) {
+        t = z / LEN; var X = p0.x + dx * t, Y = p0.y + dy * t;
+        v = val(X, Y); var v1 = val(X + nx, Y + ny), v2 = val(X - nx, Y - ny);
+        if (L * (0.76 - t) < 17 * pxmm) sc += 0.5;            // vom Flight verdeckt: sagt nichts aus
+        else if (v === 1 || v1 === 1 || v2 === 1) sc += 1;
+        else if (v === 2 || v1 === 2 || v2 === 2) sc += 0.45;
+        else sc += v === 4 ? 0.35 : z < 26 ? (v === 3 ? -0.8 : -0.5) : v === 3 ? 0.35 : -1.1;   // Stahlspitze wäre auf Schwarz sichtbar
+        if (z > 8 && z < 100 && L * (0.76 - t) > 20 * pxmm) sc -= 0.45 * ((val(X + nx * R1, Y + ny * R1) === 1 ? 1 : 0) + (val(X - nx * R1, Y - ny * R1) === 1 ? 1 : 0));
+      }
+      for (t = 0.84; t < 1; t += 0.06) for (var k2 = -1; k2 <= 1; k2++) {
+        v = val(p0.x + dx * t + nx * k2 * R1, p0.y + dy * t + ny * k2 * R1);
+        sc += v === 1 ? 1.3 : v === 2 ? 0.1 : v >= 3 ? 0 : -0.4;
+      }
+      // vor der Spitze darf der Schaft nicht weiterlaufen
+      for (var e = 4; e <= 20; e += 4) { v = val(p0.x - dx / L * e * pxmm, p0.y - dy / L * e * pxmm); if (v === 1) sc -= 2; else if (v === 2) sc -= 0.6; }
+      return sc * 0.7 + 34 * covered(p0, dx, dy, L) - 14 * (lx * lx + ly * ly) + 2 * Math.min(1, L / (90 * pxmm));
+    }
+    // Schatten und Pfeil treffen sich genau an der Spitze: bester dünner Schattenstrahl ab (x,y)
+    function shadowRay(p0, dx, dy, L) {
+      var bestR = 0, r0 = pxmm;
+      for (var a = 0; a < 96; a++) {
+        var c4 = Math.cos(a * Math.PI / 48), s4 = Math.sin(a * Math.PI / 48), g = 0, m4 = 0;
+        if ((c4 * dx + s4 * dy) / L > 0.93) continue;
+        for (var d4 = 8; d4 <= 64; d4 += 4) {
+          var X = p0.x + c4 * d4 * r0, Y = p0.y + s4 * d4 * r0, v = val(X, Y);
+          if (v !== 2 && (val(X - 1.5 * s4, Y + 1.5 * c4) === 2 || val(X + 1.5 * s4, Y - 1.5 * c4) === 2)) v = 2;
+          if (v >= 3) continue;
+          m4++; if (v === 2) { g++; if (val(X - s4 * R1, Y + c4 * R1) === 2 && val(X + s4 * R1, Y - c4 * R1) === 2) g -= 1; } else g -= 0.4;
+        }
+        // hinter der Spitze darf der Strahl nicht weiterlaufen
+        if (m4 >= 5) { for (var b4 = 6; b4 <= 14; b4 += 4) if (val(p0.x - c4 * b4 * r0, p0.y - s4 * b4 * r0) === 2) g -= 2; bestR = Math.max(bestR, g / Math.max(m4, 8)); }
+      }
+      return bestR;
+    }
+    function total(p0, x, y, lx, ly) {
+      var pe = pose(x + lx * LEN, y + ly * LEN, LEN), dx = pe.x - p0.x, dy = pe.y - p0.y;
+      return score(p0, x, y, lx, ly) + 8 * shadowRay(p0, dx, dy, Math.hypot(dx, dy) || 1);
+    }
+    var top = [], RT = 180, x0, y0, lx, ly, p0, v0;
+    for (y0 = mid.y - RT; y0 <= mid.y + RT; y0 += 6) for (x0 = mid.x - RT; x0 <= mid.x + RT; x0 += 6) {
+      if (x0 * x0 + y0 * y0 > 190 * 190) continue;
+      p0 = pose(x0, y0, 0); var loc = -99, la = 0, lb = 0;
+      for (lx = -0.3; lx <= 0.31; lx += 0.1) for (ly = -0.3; ly <= 0.31; ly += 0.1) {
+        v0 = score(p0, x0, y0, lx, ly);
+        if (v0 > loc) { loc = v0; la = lx; lb = ly; }
+      }
+      top.push([loc, x0, y0, la, lb]);
+    }
+    top = top.filter(function (q3) { return q3[0] > -99; });
+    if (!top.length) { out.status = 'unsure'; return out; }
+    top.sort(function (u, v) { return v[0] - u[0]; });
+    top = top.slice(0, 150);
+    top.forEach(function (c3) { c3[0] = total(pose(c3[1], c3[2], 0), c3[1], c3[2], c3[3], c3[4]); });
+    top.sort(function (u, v) { return v[0] - u[0]; });
+    top = top.slice(0, 6).map(function (c3) {
+      [[3, 0.04], [1.5, 0.025], [0.7, 0.012]].forEach(function (st) {
+        var b0 = c3.slice();
+        for (var iy = -2; iy <= 2; iy++) for (var ix = -2; ix <= 2; ix++) {
+          var xx = c3[1] + ix * st[0], yy = c3[2] + iy * st[0], pp = pose(xx, yy, 0);
+          var sr = null;
+          for (var ja = -2; ja <= 2; ja++) for (var jb = -2; jb <= 2; jb++) {
+            var vv = score(pp, xx, yy, c3[3] + ja * st[1], c3[4] + jb * st[1]);
+            if (sr === null) { var pq = pose(xx + c3[3] * LEN, yy + c3[4] * LEN, LEN); sr = 8 * shadowRay(pp, pq.x - pp.x, pq.y - pp.y, Math.hypot(pq.x - pp.x, pq.y - pp.y) || 1); }
+            vv += sr;
+            if (vv > b0[0]) b0 = [vv, xx, yy, c3[3] + ja * st[1], c3[4] + jb * st[1]];
+          }
+        }
+        c3 = b0;
+      });
+      return c3;
+    });
+    top.sort(function (u, v) { return v[0] - u[0]; });
+    var B = top[0];
+    var pt = pose(B[1], B[2], 0), pl = pose(B[1] + B[3] * LEN, B[2] + B[4] * LEN, LEN);
+    out.cover = covered(pt, pl.x - pt.x, pl.y - pt.y, Math.hypot(pl.x - pt.x, pl.y - pt.y) || 1);
+    out.score = B[0]; out.lean = [B[3], B[4]];
+    out.status = B[0] >= (o.minScore || 42) ? 'dart' : 'unsure';
+    out.tip = pose(B[1], B[2], 0); out.tail = pose(B[1] + B[3] * LEN, B[2] + B[4] * LEN, LEN);
+    return out;
+  }
+
   // ---- Automatische Scheibenerkennung ---------------------------------
   // Rot = 1, Grün = 2, sonst 0 (Doppel-/Triple-Ring und Bull sind rot/grün)
   function classifyRG(r, g, b) {
@@ -443,7 +680,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart
+    buildMask: buildMask, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;
