@@ -156,6 +156,8 @@ summary .chev{transition:transform .15s}details[open] summary .chev{transform:ro
 .mini-hit b{display:block;font:900 52px/1 var(--display);color:var(--gold)}
 .mini-hit span{font:800 24px/1.1 var(--display);color:var(--txt)}
 .mini-status{margin-top:4px;color:var(--dim);font-size:14px;line-height:1.3;min-height:36px}
+#miniAlt{margin-top:6px;min-height:44px;padding:6px 12px;font-size:15px;color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold)}
+.note{margin-top:8px;padding:10px 14px;border-radius:var(--r-md);background:var(--gold-d);color:#f4d98a;font-size:15px;font-weight:600}
 /* Video läuft weiter, ist aber nicht zu sehen */
 .ingame:not(.cambig) .cam{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 .ingame.cambig .mini-cam{display:none}

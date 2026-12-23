@@ -14,13 +14,22 @@ Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double
    Die Kalibrierung wird gespeichert, solange die Kamera nicht bewegt wird.
 3. Werfen. Nach jedem Pfeil wartet die App kurz auf ein ruhiges Bild und trägt den Wurf ein.
    Falsch erkannt? Auf den Wurf tippen und korrigieren. Verpasst? „+ Wurf“.
-4. Nach 3 Pfeilen: Pfeile ziehen, dann **Weiter**.
+4. Nach 3 Pfeilen: Pfeile ziehen. Die App merkt, dass die Scheibe leer ist, und der nächste Spieler ist dran. **Weiter** geht auch von Hand.
 
 ## Spielbildschirm
 Oben steht je Spieler Name, Punkte dieser Aufnahme und Rest, darunter die drei Würfe zum Korrigieren. Unten zeigt ein kleines Kamerabild die Scheibe mit den erkannten Treffern. Tippe darauf, um die Kamera groß zu sehen.
 
 ## Wie Pfeile erkannt werden
 Die App vergleicht das Bild vor und nach dem Wurf in Farbe. Stellen, die nur dunkler oder heller geworden sind, gelten als Schatten. Aus der Einmessung weiß sie, wie ein Pfeil im Raum steht, und sucht die Lage, die am besten zu Spitze, Schaft und Flight passt. Passt nichts gut genug, trägt sie keinen Wurf ein und bittet um Eingabe. `test/detect.test.js` prüft das an gerenderten Szenen mit Schatten, Wackeln und Lichtwechsel.
+
+Die Gewichte der einzelnen Merkmale (`WEIGHTS` in `core.js`) sind an gerenderten Szenen gelernt und an anderen geprüft. Vor dem ersten Wurf richtet `fineBoard` das Raster an den Ringkanten im hochaufgelösten Bild aus. Liegen zwei Felder fast gleichauf, bietet das Kamerafenster das zweite zum Antippen an („Unsicher. War es …?“).
+
+## Automatisch weiter
+- Die App merkt sich zu Beginn jeder Runde die leere Scheibe. Greift eine Hand hin und ist die Scheibe danach wieder leer, wechselt sie zum nächsten Spieler.
+- Eine Hand oder ein Schatten allein genügt nicht, und solange noch Pfeile stecken, wartet sie.
+- Wurden weniger als 3 Würfe erkannt, steht das nach dem Wechsel oben. **Zurück** holt die Runde zum Nachtragen zurück.
+- Nach einem Sieg wechselt sie nicht von selbst.
+- Abschalten: Startbildschirm, „Automatisch weiter“.
 
 ## Checkout-Hilfe
 Ab 170 Rest zeigt die App unter der Restzahl einen Weg zum Finish, passend zu den Darts, die in der Runde noch übrig sind, zum Beispiel „Finish T20 T20 Bull“ oder „Finish T19 D12“. Bevorzugt werden kurze Wege, T20 und T19 zum Aufbauen und gut teilbare Doppel wie D16 und D20. Bei Restzahlen ohne möglichen Weg (etwa 169 oder 159) erscheint kein Vorschlag.

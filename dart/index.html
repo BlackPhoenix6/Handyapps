@@ -46,7 +46,7 @@
 <div id="camwrap" class="camcol hidden">
   <div id="mini" class="mini-cam">
     <button id="miniBtn" aria-label="Kamera groß anzeigen"><canvas id="miniCv" width="320" height="320"></canvas></button>
-    <div class="mini-info"><div id="miniHit" class="mini-hit"></div><div id="miniStatus" class="mini-status"></div></div>
+    <div class="mini-info"><div id="miniHit" class="mini-hit"></div><div id="miniStatus" class="mini-status"></div><button id="miniAlt" class="ghost hidden"></button></div>
   </div>
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
@@ -87,6 +87,10 @@
         <span>Double-Out<small>Zum Beenden muss ein Doppelfeld getroffen werden</small></span>
         <input type="checkbox" id="doubleOut" checked>
       </label>
+      <label class="switch">
+        <span>Automatisch weiter<small>Sind die Pfeile gezogen, ist der nächste Spieler dran</small></span>
+        <input type="checkbox" id="autoNext" checked>
+      </label>
       <details>
         <summary><svg class="i chev"><use href="#i-next"/></svg>Erkennung anpassen</summary>
         <label>Empfindlichkeit
@@ -118,6 +122,7 @@
   </section>
 
   <section id="game" class="hidden">
+    <div id="gameNote" class="note hidden" role="status"></div>
     <div id="board" class="board"></div>
     <div id="sr" class="sr-only" aria-live="polite"></div>
     <div class="turn">

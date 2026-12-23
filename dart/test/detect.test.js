@@ -68,11 +68,26 @@ function render(cam, darts, o) {
     for (let k = 0; k < 3; k++) out[q + k] = c[k] * m * o.gain[k] + (rnd() - .5) * 14;
     out[q + 3] = 255;
   }
-  return out;
+  return o.blur ? soften(out) : out;
+}
+// leichte Unschärfe wie bei einer Handykamera
+function soften(a) {
+  const b = new Uint8ClampedArray(a);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) for (let k = 0; k < 3; k++) { const i = 4 * (y * W + x) + k; b[i] = (4 * a[i] + 2 * (a[i - 4] + a[i + 4] + a[i - 4 * W] + a[i + 4 * W]) + a[i - 4 - 4 * W] + a[i + 4 - 4 * W] + a[i - 4 + 4 * W] + a[i + 4 + 4 * W]) / 16; }
+  return b;
 }
 const gray = a => { const g = new Uint8Array(W * H); for (let i = 0; i < g.length; i++) g[i] = (a[4 * i] * 77 + a[4 * i + 1] * 150 + a[4 * i + 2] * 29) >> 8; return g; };
 
 const cams = [['rechts 35°', camera(35, 0, 900, 1000)], ['links 30°, oben 15°', camera(-30, 15, 900, 1000)], ['unten 30°', camera(0, -30, 900, 1000)], ['fast frontal', camera(8, 5, 900, 1000)]];
+// Feineinmessung: um einige Pixel verschobene Punkte müssen auf unter 0,5 mm genau zurückfinden
+for (const [name, cam] of cams) {
+  const img = render(cam, [makeDart(40, -60)], { light: [.5, .4] }), off = [[4, -3], [-3, 4], [3, 3], [-4, -2]];
+  const f = C.fineBoard(img, W, H, C.calTargets().map((p, i) => { const q = cam(p.x, p.y, 0); return { x: q.x + off[i][0], y: q.y + off[i][1] }; }));
+  assert(f.ok, 'Feineinmessung ' + name);
+  const HH = C.calibrate(f.points); let worst = 0;
+  for (let a = 0; a < 360; a += 30) { const o = C.polar(a, 103), p = cam(o.x, o.y, 0), z = C.apply(HH, p.x, p.y); worst = Math.max(worst, Math.hypot(z.x - o.x, z.y - o.y)); }
+  console.log('Feineinmessung', name, worst.toFixed(2) + ' mm'); assert(worst < 0.5, 'Feineinmessung zu ungenau');
+}
 const N = +process.env.N || 14;
 let all = 0, okNew = 0, okOld = 0, falseNew = 0, falseOld = 0, quiet = 0, ms = 0;
 const only = process.env.CAM;   // CAM=0..3 prüft nur eine Kameraposition

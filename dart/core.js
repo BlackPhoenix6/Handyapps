@@ -193,6 +193,62 @@
   }
 
 
+  // Feineinmessung: vermisst Ringkanten und Feldgrenzen im Bild und rückt die 4 Punkte passend.
+  // Rückgabe: {ok, points, rms (px), used (Anteil brauchbarer Messstellen)}
+  function fineBoard(data, w, h, pts4) {
+    var pts = pts4.map(function (p) { return { x: p.x, y: p.y }; }), spots = [], a, r, i, k;
+    for (a = 0; a < 360; a += 4.5) if ((a + 9) % 18 > 2) [170, 162, 107, 99].forEach(function (q) { spots.push([a, q, 0]); });
+    for (a = 9; a < 360; a += 18) for (r = 40; r <= 154; r += 6) if (r < 95 || r > 112) spots.push([a, r, 1]);
+    function px(x, y, c) {
+      var x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, o = 4 * (y0 * w + x0) + c;
+      return (data[o] * (1 - fx) + data[o + 4] * fx) * (1 - fy) + (data[o + 4 * w] * (1 - fx) + data[o + 4 * w + 4] * fx) * fy;
+    }
+    var rms = 0, used = 0;
+    for (var it = 0; it < 6; it++) {
+      var Hm = calibrate(pts), b2i = Hm && invert(Hm); if (!b2i) return { ok: false };
+      // so bewegt sich ein Bildpunkt, wenn einer der 4 Punkte um 1 px rückt
+      var moved = [];
+      for (k = 0; k < 8; k++) { var q4 = pts.map(function (p) { return { x: p.x, y: p.y }; }); if (k & 1) q4[k >> 1].y += 1; else q4[k >> 1].x += 1; var hk = calibrate(q4); moved.push(hk && invert(hk)); }
+      var win = it < 2 ? 7 : 4, rows = [];
+      spots.forEach(function (sp) {
+        var b = polar(sp[0], sp[1]), b2 = sp[2] ? polar(sp[0] + 1, sp[1]) : polar(sp[0], sp[1] + 1);
+        var p = apply(b2i, b.x, b.y), p2 = apply(b2i, b2.x, b2.y), dx = p2.x - p.x, dy = p2.y - p.y, l = Math.hypot(dx, dy) || 1;
+        // Suchrichtung: senkrecht zur Kante im Bild
+        var tb = sp[2] ? polar(sp[0], sp[1] + 1) : polar(sp[0] + 1, sp[1]), tp = apply(b2i, tb.x, tb.y), tx = tp.x - p.x, ty = tp.y - p.y, tl = Math.hypot(tx, ty) || 1;
+        var nx = -ty / tl, ny = tx / tl; if (nx * dx + ny * dy < 0) { nx = -nx; ny = -ny; }
+        if (p.x < 14 || p.y < 14 || p.x > w - 15 || p.y > h - 15 || l < 1e-6) return;
+        var best = 0, bs = 0, g = [], u;
+        for (u = -win; u <= win; u += 0.5) {
+          var d = 0;
+          for (var c = 0; c < 3; c++) d += Math.abs(px(p.x + nx * (u + 2.5), p.y + ny * (u + 2.5), c) + px(p.x + nx * (u + 1.5), p.y + ny * (u + 1.5), c) - px(p.x + nx * (u - 2.5), p.y + ny * (u - 2.5), c) - px(p.x + nx * (u - 1.5), p.y + ny * (u - 1.5), c));
+          g.push(d); if (d > best) { best = d; bs = u; }
+        }
+        if (best < 90) return;
+        var sw = 0, su = 0;
+        g.forEach(function (d, gi) { var u2 = gi * 0.5 - win; if (Math.abs(u2 - bs) <= 2.5) { var wd = Math.max(0, d - best * 0.5); sw += wd; su += wd * u2; } });
+        var J = moved.map(function (mh) { var z = apply(mh, b.x, b.y); return (z.x - p.x) * nx + (z.y - p.y) * ny; });
+        rows.push([su / sw, J]);
+      });
+      if (rows.length < 80) return { ok: false };
+      var sorted = rows.map(function (R2) { return R2[0]; }).sort(function (u, v) { return u - v; }), med = sorted[sorted.length >> 1];
+      var dev = rows.map(function (R2) { return Math.abs(R2[0] - med); }).sort(function (u, v) { return u - v; });
+      var cut = Math.max(0.8, 2.5 * dev[dev.length >> 1]);
+      var N = [], bb = [], cntU = 0, ss = 0;
+      for (i = 0; i < 8; i++) { N.push([0, 0, 0, 0, 0, 0, 0, 0]); bb.push(0); N[i][i] = 1e-3; }
+      rows.forEach(function (R2) {
+        var e = R2[0], wt = 1 / (1 + Math.pow(e / cut, 2)); wt *= wt;
+        if (Math.abs(e) < 1.5) { cntU++; ss += e * e; }
+        for (var i2 = 0; i2 < 8; i2++) { bb[i2] += wt * R2[1][i2] * e; for (var j2 = 0; j2 < 8; j2++) N[i2][j2] += wt * R2[1][i2] * R2[1][j2]; }
+      });
+      rms = Math.sqrt(ss / Math.max(1, cntU)); used = cntU / spots.length;
+      if (it === 5) break;
+      var dl = solve(N, bb); if (!dl) return { ok: false };
+      pts = pts.map(function (p, i3) { return { x: p.x + dl[2 * i3], y: p.y + dl[2 * i3 + 1] }; });
+    }
+    var far = Math.max.apply(null, pts.map(function (p, i4) { return Math.hypot(p.x - pts4[i4].x, p.y - pts4[i4].y); }));
+    return { ok: used > 0.55 && far < 0.02 * w, points: pts, rms: rms, used: used, moved: far };
+  }
+
   // ---- Pfeil-Erkennung in Farbe -----------------------------------------
   // Bildrichtung, in die ein Pfeil aus der Scheibe ragt (Projektion der Scheibennormalen).
   // b2i: Scheibe (mm) -> Bild (px). Rückgabe: Funktion (x,y mm, Höhe mm) -> Bildpunkt, oder null
@@ -250,6 +306,13 @@
     return { x: bx, y: by };
   }
 
+  // Gewichte der Merkmale in score()
+  // (an 840 gerenderten Szenen mit Schatten, Wackeln und Unschärfe gelernt, an anderen geprüft)
+  var WEIGHTS = [
+    0.2, 0.279, -0.423, -0.108, 0.437, 0.213, 0.136, -0.028, -0.25, 0.192, 0.181, 0.093,
+    0.189, -0.152, -1.598, -0.026, -0.012, -1.029, -0.162, 0.118, -1.152, -0.192, -0.204, 0.234,
+    -1.793, 0.343, -0.579, -1.217, -0.082, -0.114, 11.048, -8.427, 0.71, 1.675];
+
   // Neuen Pfeil in RGBA-Bildern finden. Schatten (alle Farben gleich stark abgedunkelt) zählen nicht.
   // opts: thr, H (Bild -> mm). Rückgabe: {status:'none'|'shadow'|'hand'|'unsure'|'dart', tip}
   function findDart(cur, ref, mask, w, h, opts) {
@@ -267,7 +330,7 @@
       if (q.length > 50) { q.sort(function (a, b) { return a - b; }); gain[c] = q[q.length >> 1]; }
     }
 
-    // 0 = gleich, 1 = Pfeil-Kandidat, 2 = nur heller/dunkler (Schatten)
+    // 0 = gleich, 1 = Pfeil-Kandidat, 2 = nur dunkler (Schatten), 5 = nur heller
     var cls = new Uint8Array(n), strong = 0, soft = 0;
     for (var y = 5; y < h - 5; y++) for (var x = 5; x < w - 5; x++) {
       i = y * w + x;
@@ -277,7 +340,7 @@
       for (c = 0; c < 3; c++) { var d0 = Math.abs(cur[4 * i + c] - ref[4 * j + c] * gain[c]); if (d0 > dmax) dmax = d0; }
       if (dmax <= thr) continue;
       // Kanten (Drähte, Feldgrenzen) dürfen um einen Pixel wandern; zugleich auf Schatten prüfen
-      var same = false, shade = false;
+      var same = false, shade = 0;
       for (var dy = -1; dy <= 1 && !same; dy++) for (var dx = -1; dx <= 1; dx++) {
         var jj = 4 * (j + dy * w + dx), dm = 0, lo = 9, hi = 0;
         for (c = 0; c < 3; c++) {
@@ -285,10 +348,10 @@
           if (df > dm) dm = df; if (ra < lo) lo = ra; if (ra > hi) hi = ra;
         }
         if (dm <= thr * 0.8) { same = true; break; }
-        if (lo > 0.36 && hi < 2.2 && hi - lo < 0.17 * (hi + lo) / 2 + 0.02 + 10 / (Math.min(ref[jj], ref[jj + 1], ref[jj + 2]) + 20)) shade = true;
+        if (lo > 0.36 && hi < 2.2 && hi - lo < 0.17 * (hi + lo) / 2 + 0.02 + 10 / (Math.min(ref[jj], ref[jj + 1], ref[jj + 2]) + 20)) shade = lo + hi > 2 ? 5 : 2;
       }
       if (same) continue;
-      if (shade) { cls[i] = 2; soft++; } else { cls[i] = 1; strong++; }
+      if (shade) { cls[i] = shade; soft++; } else { cls[i] = 1; strong++; }
     }
     var minA = Math.max(10, 45 * pxmm * pxmm);
     if (strong > 0.09 * cnt) return { status: 'hand', strong: strong, soft: soft };
@@ -297,7 +360,7 @@
     // Einzelne Sprenkel (Rauschen, Schattenränder) entfernen, dann muss genug übrig bleiben
     var clean = new Uint8Array(n), kept = 0, pos = [];
     for (i = 0; i < n; i++) {
-      if (cls[i] === 2) { clean[i] = 2; continue; }
+      if (cls[i] === 2 || cls[i] === 5) { clean[i] = cls[i]; continue; }
       if (cls[i] !== 1) continue;
       var nb = 0;
       for (var ay = -1; ay <= 1; ay++) for (var ax = -1; ax <= 1; ax++) if (cls[i + ay * w + ax] === 1) nb++;
@@ -311,6 +374,7 @@
     if (kept < minA) { out.status = soft > 3 * minA ? 'shadow' : 'none'; return out; }
     // großer Schatten auf der Scheibe und nur ein paar Sprenkel: kein Pfeil
     if (soft > 0.04 * cnt && kept < 0.0045 * cnt) { out.status = 'shadow'; return out; }
+    if (o.quick) { out.status = 'changed'; return out; }   // nur fragen, wie viel sich verändert hat
     if (!pose) { out.status = 'unsure'; return out; }
 
     // Suchbereich: Scheibenkoordinaten der dichtesten Stelle, großzügig erweitert
@@ -340,31 +404,58 @@
       }
       return got / wsum;
     }
-    // Wie gut passt ein Pfeil mit Spitze (x,y) mm und Neigung (lx,ly)? Farbe zählt voll, Schatten wenig, Unverändertes dagegen.
-    var LEN = 146, R1 = 9 * pxmm;
+    // Farbabstand zum Vorher-Bild an einer Stelle (0..1), kleine Verschiebungen erlaubt
+    var rawC = {};
+    function raw(x, y) {
+      x = Math.round(x); y = Math.round(y);
+      if (x < 5 || y < 5 || x >= w - 5 || y >= h - 5) return 0;
+      var i3 = y * w + x, m3 = rawC[i3]; if (m3 !== undefined) return m3;
+      m3 = 255;
+      for (var ry = -1; ry <= 1; ry++) for (var rx = -1; rx <= 1; rx++) {
+        var j3 = 4 * (i3 + so + ry * w + rx), d3 = 0;
+        for (var c3 = 0; c3 < 3; c3++) d3 = Math.max(d3, Math.abs(cur[4 * i3 + c3] - ref[j3 + c3] * gain[c3]));
+        if (d3 < m3) m3 = d3;
+      }
+      return (rawC[i3] = Math.min(1, Math.max(0, m3 - 6) / 60));
+    }
+    // Wie gut passt ein Pfeil mit Spitze (x,y) mm und Neigung (lx,ly)? Merkmale F zählen, dann mit WEIGHTS gewichten.
+    var LEN = 146, R1 = 9 * pxmm, WT = o.weights || WEIGHTS, F = new Float64Array(WEIGHTS.length);
     var HX = (bc % gw + 0.5) * CS, HY = (((bc / gw) | 0) + 0.5) * CS;
-    function score(p0, x, y, lx, ly) {
+    var KIND = [3, 0, 1, 2, -1, 4];   // Klasse -> Spalte (unverändert, Farbe, Schatten, dunkler Grund, außerhalb, heller)
+    function score(p0, x, y, lx, ly, ray) {
       var pe = pose(x + lx * LEN, y + ly * LEN, LEN), dx = pe.x - p0.x, dy = pe.y - p0.y, L = Math.hypot(dx, dy) || 1;
       // schnell aussortieren: der Pfeil muss an der dichtesten Stelle vorbeiführen
       var ht = Math.max(0, Math.min(1, ((HX - p0.x) * dx + (HY - p0.y) * dy) / (L * L)));
       if (Math.hypot(HX - p0.x - dx * ht, HY - p0.y - dy * ht) > 30 * pxmm + CS / 2) return -99;
-      var nx = -dy / L, ny = dx / L, sc = 0, t, v;
+      var nx = -dy / L, ny = dx / L, t, v, v1, v2, X, Y, kk;
+      F.fill(0);
       for (var z = 3; z < 116; z += z < 26 ? 4 : 7) {
-        t = z / LEN; var X = p0.x + dx * t, Y = p0.y + dy * t;
-        v = val(X, Y); var v1 = val(X + nx, Y + ny), v2 = val(X - nx, Y - ny);
-        if (L * (0.76 - t) < 17 * pxmm) sc += 0.5;            // vom Flight verdeckt: sagt nichts aus
-        else if (v === 1 || v1 === 1 || v2 === 1) sc += 1;
-        else if (v === 2 || v1 === 2 || v2 === 2) sc += 0.45;
-        else sc += v === 4 ? 0.35 : z < 26 ? (v === 3 ? -0.8 : -0.5) : v === 3 ? 0.35 : -1.1;   // Stahlspitze wäre auf Schwarz sichtbar
-        if (z > 8 && z < 100 && L * (0.76 - t) > 20 * pxmm) sc -= 0.45 * ((val(X + nx * R1, Y + ny * R1) === 1 ? 1 : 0) + (val(X - nx * R1, Y - ny * R1) === 1 ? 1 : 0));
+        t = z / LEN; X = p0.x + dx * t; Y = p0.y + dy * t;
+        var zone = z < 26 ? 0 : z < 76 ? 5 : 10;                 // Nadel, Barrel, Schaft
+        if (L * (0.76 - t) < 17 * pxmm) { F[15]++; continue; }   // vom Flight verdeckt
+        v = val(X, Y); v1 = val(X + nx, Y + ny); v2 = val(X - nx, Y - ny);
+        kk = KIND[v === 1 || v1 === 1 || v2 === 1 ? 1 : v === 2 || v1 === 2 || v2 === 2 ? 2 : v === 5 || v1 === 5 || v2 === 5 ? 5 : v];
+        if (kk >= 0) F[zone + kk]++;
+        if (z < 26) F[16] += Math.max(raw(X, Y), raw(X + nx, Y + ny), raw(X - nx, Y - ny));
+        if (z > 8 && z < 100 && L * (0.76 - t) > 20 * pxmm) {
+          v1 = val(X + nx * R1, Y + ny * R1); v2 = val(X - nx * R1, Y - ny * R1);
+          F[17] += (v1 === 1) + (v2 === 1); F[18] += (v1 === 2) + (v2 === 2);
+        }
       }
       for (t = 0.84; t < 1; t += 0.06) for (var k2 = -1; k2 <= 1; k2++) {
-        v = val(p0.x + dx * t + nx * k2 * R1, p0.y + dy * t + ny * k2 * R1);
-        sc += v === 1 ? 1.3 : v === 2 ? 0.1 : v >= 3 ? 0 : -0.4;
+        kk = KIND[val(p0.x + dx * t + nx * k2 * R1, p0.y + dy * t + ny * k2 * R1)];
+        if (kk >= 0) F[19 + kk]++;
       }
       // vor der Spitze darf der Schaft nicht weiterlaufen
-      for (var e = 4; e <= 20; e += 4) { v = val(p0.x - dx / L * e * pxmm, p0.y - dy / L * e * pxmm); if (v === 1) sc -= 2; else if (v === 2) sc -= 0.6; }
-      return sc * 0.7 + 34 * covered(p0, dx, dy, L) - 14 * (lx * lx + ly * ly) + 2 * Math.min(1, L / (90 * pxmm));
+      for (var e = 3; e <= 21; e += 3) {
+        X = p0.x - dx / L * e * pxmm; Y = p0.y - dy / L * e * pxmm; v = val(X, Y);
+        var nearF = e < 10 ? 0 : 3;
+        if (v === 1) F[24 + nearF]++; else if (v === 2 || v === 5) F[25 + nearF]++;
+        F[26 + nearF] += Math.max(raw(X, Y), raw(X + nx, Y + ny), raw(X - nx, Y - ny));
+      }
+      F[30] = covered(p0, dx, dy, L); F[31] = lx * lx + ly * ly; F[32] = Math.min(1, L / (90 * pxmm)); F[33] = ray || 0;
+      var sc = 0; for (kk = 0; kk < F.length; kk++) sc += F[kk] * WT[kk];
+      return sc;
     }
     // Schatten und Pfeil treffen sich genau an der Spitze: bester dünner Schattenstrahl ab (x,y)
     function shadowRay(p0, dx, dy, L) {
@@ -375,7 +466,7 @@
         for (var d4 = 8; d4 <= 64; d4 += 4) {
           var X = p0.x + c4 * d4 * r0, Y = p0.y + s4 * d4 * r0, v = val(X, Y);
           if (v !== 2 && (val(X - 1.5 * s4, Y + 1.5 * c4) === 2 || val(X + 1.5 * s4, Y - 1.5 * c4) === 2)) v = 2;
-          if (v >= 3) continue;
+          if (v === 3 || v === 4) continue;
           m4++; if (v === 2) { g++; if (val(X - s4 * R1, Y + c4 * R1) === 2 && val(X + s4 * R1, Y - c4 * R1) === 2) g -= 1; } else g -= 0.4;
         }
         // hinter der Spitze darf der Strahl nicht weiterlaufen
@@ -385,7 +476,7 @@
     }
     function total(p0, x, y, lx, ly) {
       var pe = pose(x + lx * LEN, y + ly * LEN, LEN), dx = pe.x - p0.x, dy = pe.y - p0.y;
-      return score(p0, x, y, lx, ly) + 8 * shadowRay(p0, dx, dy, Math.hypot(dx, dy) || 1);
+      return score(p0, x, y, lx, ly, shadowRay(p0, dx, dy, Math.hypot(dx, dy) || 1));
     }
     var top = [], RT = 180, x0, y0, lx, ly, p0, v0;
     for (y0 = mid.y - RT; y0 <= mid.y + RT; y0 += 6) for (x0 = mid.x - RT; x0 <= mid.x + RT; x0 += 6) {
@@ -403,16 +494,19 @@
     top = top.slice(0, 150);
     top.forEach(function (c3) { c3[0] = total(pose(c3[1], c3[2], 0), c3[1], c3[2], c3[3], c3[4]); });
     top.sort(function (u, v) { return v[0] - u[0]; });
-    top = top.slice(0, 6).map(function (c3) {
+    var rough = o.probe ? top.slice() : null;
+    // die besten, deutlich verschiedenen Lagen (mindestens 9 mm auseinander) genauer untersuchen
+    var pick = [];
+    for (k = 0; k < top.length && pick.length < 9; k++) if (pick.every(function (q3) { return Math.hypot(q3[1] - top[k][1], q3[2] - top[k][2]) >= 9; })) pick.push(top[k]);
+    top = pick.map(function (c3) {
       [[3, 0.04], [1.5, 0.025], [0.7, 0.012]].forEach(function (st) {
         var b0 = c3.slice();
         for (var iy = -2; iy <= 2; iy++) for (var ix = -2; ix <= 2; ix++) {
           var xx = c3[1] + ix * st[0], yy = c3[2] + iy * st[0], pp = pose(xx, yy, 0);
           var sr = null;
           for (var ja = -2; ja <= 2; ja++) for (var jb = -2; jb <= 2; jb++) {
-            var vv = score(pp, xx, yy, c3[3] + ja * st[1], c3[4] + jb * st[1]);
-            if (sr === null) { var pq = pose(xx + c3[3] * LEN, yy + c3[4] * LEN, LEN); sr = 8 * shadowRay(pp, pq.x - pp.x, pq.y - pp.y, Math.hypot(pq.x - pp.x, pq.y - pp.y) || 1); }
-            vv += sr;
+            if (sr === null) { var pq = pose(xx + c3[3] * LEN, yy + c3[4] * LEN, LEN); sr = shadowRay(pp, pq.x - pp.x, pq.y - pp.y, Math.hypot(pq.x - pp.x, pq.y - pp.y) || 1); }
+            var vv = score(pp, xx, yy, c3[3] + ja * st[1], c3[4] + jb * st[1], sr);
             if (vv > b0[0]) b0 = [vv, xx, yy, c3[3] + ja * st[1], c3[4] + jb * st[1]];
           }
         }
@@ -421,12 +515,16 @@
       return c3;
     });
     top.sort(function (u, v) { return v[0] - u[0]; });
+    if (o.probe) o.probe(top.concat(rough), function (x, y, lx, ly) { total(pose(x, y, 0), x, y, lx, ly); return Array.from(F); });
     var B = top[0];
+    // zweitbeste Lage in einem anderen Feld: kleiner Abstand = unsicher
+    var lab = scoreAt(B[1], B[2]).label;
+    for (k = 1; k < top.length; k++) if (scoreAt(top[k][1], top[k][2]).label !== lab) { out.alt = { x: top[k][1], y: top[k][2] }; out.margin = B[0] - top[k][0]; break; }
     var pt = pose(B[1], B[2], 0), pl = pose(B[1] + B[3] * LEN, B[2] + B[4] * LEN, LEN);
     out.cover = covered(pt, pl.x - pt.x, pl.y - pt.y, Math.hypot(pl.x - pt.x, pl.y - pt.y) || 1);
     out.score = B[0]; out.lean = [B[3], B[4]];
-    out.status = B[0] >= (o.minScore || 42) ? 'dart' : 'unsure';
-    out.tip = pose(B[1], B[2], 0); out.tail = pose(B[1] + B[3] * LEN, B[2] + B[4] * LEN, LEN);
+    out.status = B[0] >= (o.minScore || 9.5) ? 'dart' : 'unsure';
+    out.tip = pose(B[1], B[2], 0); out.tip.x += sh.x; out.tip.y += sh.y; out.tail = pose(B[1] + B[3] * LEN, B[2] + B[4] * LEN, LEN);
     return out;
   }
 
@@ -680,7 +778,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
+    buildMask: buildMask, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;
