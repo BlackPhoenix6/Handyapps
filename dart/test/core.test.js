@@ -67,4 +67,16 @@ assert.strictEqual(C.detectDart(hand, ref, mask, W, Hh).status, 'hand');
 const bright = ref.map(v => v + 20);
 assert.strictEqual(C.detectDart(bright, ref, mask, W, Hh).status, 'none');
 
+// Bewegung: Rauschen, Flackern und Belichtung sind keine, ein kleiner Pfeil schon
+{
+  const w = 320, h = 320, M = new Uint8Array(w * h).fill(1), base = new Float32Array(w * h).map((_, i) => ((i % w >> 5) + (i / w >> 5)) % 2 ? 200 : 40);
+  let sd = 5; const rnd = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, ns = s => s * (rnd() + rnd() + rnd() + rnd() - 2) * 1.73;
+  const im = f => Uint8Array.from(base, (v, i) => Math.max(0, Math.min(255, f(v, i % w, i / w | 0)))), T = f => C.tiles(im(f), M, w, h, 8);
+  const n = (a, b) => C.tileChange(T(a), T(b), 10);
+  assert(n(v => v + ns(14), v => v + ns(14)) <= 2, 'Rauschen');
+  assert(n(v => v * 1.15 + ns(4), v => v + ns(4)) <= 2, 'Belichtung');
+  assert(n((v, x) => v * (1 + .1 * Math.sin(x / 40)) + ns(4), v => v + ns(4)) <= 2, 'Flackern');
+  assert(n((v, x, y) => (x > 150 && x < 162 && y > 100 && y < 135 ? 230 - v * .9 : v) + ns(10), v => v + ns(10)) > 2, 'Pfeil trotz Rauschen');
+}
+
 console.log('alle Tests bestanden');

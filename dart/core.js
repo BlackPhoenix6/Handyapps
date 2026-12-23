@@ -125,6 +125,33 @@
     return c;
   }
 
+  // ----- Bewegung vor der Scheibe -----
+  // Mittelwerte quadratischer Kacheln (Kantenlänge B): Rauschen mittelt sich heraus
+  function tiles(gray, mask, w, h, B) {
+    var half = B >> 1, W = Math.floor(w / B), Hh = Math.floor(h / B), v = new Float32Array(W * Hh), n = 0;
+    for (var y = 0; y < Hh; y++) for (var x = 0; x < W; x++) {
+      var o = y * W + x, sum = 0; v[o] = -1;
+      if (!mask[(y * B + half) * w + x * B + half]) continue;
+      for (var j = 0; j < B; j++) for (var i = 0, q = (y * B + j) * w + x * B; i < B; i++) sum += gray[q + i];
+      v[o] = sum / (B * B); n++;
+    }
+    return { v: v, w: W, h: Hh, n: n };
+  }
+  function median(l) { l.sort(function (a, b) { return a - b; }); return l.length ? l[l.length >> 1] : 1; }
+  // Zahl der Kacheln, in denen sich wirklich etwas verändert hat. Heller, dunkler und die Streifen flackernder Lampen
+  // betreffen ganze Zeilen oder Spalten gleich stark und werden vorher herausgerechnet.
+  function tileChange(a, b, thr) {
+    var W = a.w, Hh = a.h, r = new Float32Array(W * Hh), x, y, o, l, m, c = 0;
+    for (o = 0; o < r.length; o++) r[o] = a.v[o] < 0 ? 0 : (a.v[o] + 6) / (b.v[o] + 6);
+    for (y = 0; y < Hh; y++) { for (l = [], x = 0; x < W; x++) if (r[y * W + x]) l.push(r[y * W + x]); m = median(l); for (x = 0; x < W; x++) r[y * W + x] /= m; }
+    for (x = 0; x < W; x++) { for (l = [], y = 0; y < Hh; y++) if (r[y * W + x]) l.push(r[y * W + x]); m = median(l); for (y = 0; y < Hh; y++) r[y * W + x] /= m; }
+    for (l = [], o = 0; o < r.length; o++) if (r[o]) { r[o] = Math.abs(r[o] - 1) * (b.v[o] + 6); l.push(r[o]); }
+    // Die mittlere Abweichung aller Kacheln ist das Rauschen dieses Bildes; was sich bewegt, liegt weit darüber
+    thr = Math.max(thr, Math.min(2.5 * thr, 7 * median(l)));
+    for (o = 0; o < r.length; o++) if (r[o] > thr) c++;
+    return c;
+  }
+
   // Neuen Pfeil im Bild finden (Differenz zum Referenzbild).
   // Rückgabe: {status:'none'|'hand'|'dart', tip:{x,y}, area, total}
   function detectDart(cur, ref, mask, w, h, opts) {
@@ -836,7 +863,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
+    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;

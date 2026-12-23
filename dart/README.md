@@ -62,6 +62,9 @@ Beim allerersten Start legt die App die 9 Spieler der alten Darts-App an (Zoe, I
 
 Aus der alten App gibt es nur Summen, keine einzelnen Würfe. Deshalb gibt es dafür keine Heatmap und keinen Verlauf. Die Zahlen stammen aus Screenshots (`legacy-seed.js`). Unter „Statistik → Daten“ kannst du sie mit „Daten der alten App übernehmen“ erneut einlesen. Vorhandene Spieler mit gleichem Namen werden dabei nicht doppelt angelegt.
 
+## Wann ist die App bereit?
+Ein Wurf wird ausgewertet, sobald das Bild kurz ruhig ist. Dafür vergleicht die App gemittelte Kacheln (rund 1500 auf der Scheibe) statt einzelner Bildpunkte. Bildrauschen, Belichtungsautomatik und Streifen flackernder Lampen werden herausgerechnet, dauerndes leichtes Zittern gilt als Grundrauschen. „Bewegung…“ erscheint erst, wenn sich länger als etwa eine halbe Sekunde etwas vor der Scheibe bewegt.
+
 ## Kamera bewegt?
 Die App vergleicht im Ruhezustand alle paar Sekunden die feine Struktur der Scheibe (Drähte, Zahlen) mit dem Bild vom Spielstart. Helligkeit, Farbstich und Schatten zählen dabei nicht.
 - Leicht verrutscht (etwa 2 bis 12 px): Das Raster wird ohne Meldung mitgeschoben.

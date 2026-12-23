@@ -13,7 +13,7 @@
   var cfg = { start: 501, dbl: true, so: [] };
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
-  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, handN: 0, onBoard: false, full: 0 }, maskN = 1;
+  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0 }, maskN = 1, tileB = 8;
   function clearTurnState() { det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; }
   var cs0 = getComputedStyle(document.documentElement);
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
@@ -239,6 +239,8 @@
     if (!H) return;
     mask = C.buildMask(H, DW, DH, K, 200); maskN = 0;
     for (var mi = 0; mi < mask.length; mi++) maskN += mask[mi];
+    var tb = Math.max(4, Math.min(10, Math.round(Math.sqrt(maskN / 1500))));   // rund 1500 Kacheln auf der Scheibe
+    if (tb !== tileB) { tileB = tb; det.prev = null; det.still = null; det.noise = []; }
     setRoi(calPts);
     Hhi = C.calibrate(calPts.map(toHi));
     dmask = C.dartMask(Hhi, HW, HH, camHi());
@@ -1031,7 +1033,7 @@
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      lean: r.lean || null, thr: thr, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
     shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) }); if (shots.length > 4) shots.shift();
     log.put(e);
@@ -1264,24 +1266,39 @@
     else if (!align.img) { align.img = C.boardSig(gray, DW, DH, old); align.ref = s; onBoardAgain(); }   // nur anderes Licht als beim Einmessen
   }
 
+  // Ab wie vielen veränderten Kacheln gilt es als Bewegung? Dauerndes leichtes Zittern oder Flackern zählt als Grundrauschen.
+  function moveLimit(n) {
+    var l = det.noise.slice().sort(function (a, b) { return a - b; });
+    return Math.max(2, Math.min(0.06 * n, 1.6 * (l[Math.floor(l.length * 0.4)] || 0)));
+  }
+  function isMoving(count, n) {
+    var m = count > moveLimit(n);
+    det.noise.push(count); if (det.noise.length > 40) det.noise.shift();
+    return m;
+  }
+
   function tick() {
     if (!stream || phase !== 'game' || !mask || !sctx || $('video').readyState < 2) return;
     var now = performance.now(), frame = grab();
     drawMini();
-    if (!det.prev) { det.prev = frame; det.lastMotion = now; det.rebase = true; return; }
-    var moving = C.motionCount(frame, det.prev, mask, 25) > 30;
-    det.prev = frame;
+    var tl = C.tiles(frame, mask, DW, DH, tileB);
+    if (!det.prev) { det.prev = tl; det.lastMotion = now; det.rebase = true; return; }
+    var moving = isMoving(C.tileChange(tl, det.prev, 10), tl.n);
+    det.prev = tl;
     if (moving) {
       det.recheck = 0; det.lastMotion = now; det.changed = true; hiN = 0;
       // Eine Hand verdeckt mehrere Bilder lang viel mehr Fläche als ein Pfeil
-      if (det.still && C.motionCount(frame, det.still, mask, 30) > 0.05 * maskN) det.handN++;
-      setStatus(handSeen() ? 'Hand an der Scheibe' : 'Bewegung…'); return;
+      if (det.still && C.tileChange(tl, det.still, 12) > 0.05 * tl.n) det.handN++;
+      // kurze Unruhe nicht anzeigen
+      if (++det.moveN > 4) setStatus(handSeen() ? 'Hand an der Scheibe' : 'Bewegung…');
+      return;
     }
     var still = now - det.lastMotion;
+    det.moveN = 0;
     if (still > 250) addHi();
     if (det.rebase) {
       if (still > 900) {
-        det.baseline = grabHi(); det.still = frame; det.rebase = false;
+        det.baseline = grabHi(); det.still = tl; det.rebase = false;
         var fine = sharpen(calPts, det.baseline);
         if (fine && maxMove(fine, calPts) > 0.4) { calPts = fine; applyCal(); saveCal(); drawOverlay(); } det.changed = false; det.handN = 0;
         if (det.turnStart) { det.empty = det.baseline; det.turnStart = false; }
@@ -1293,9 +1310,11 @@
     if (align.lost || !dmask || det.rebase) return;
     if (det.recheck && now > det.recheck && !ev().done) {
       det.recheck = 0;
-      if (find(grabHi(), det.baseline).status === 'shadow') { det.baseline = grabHi(); det.still = frame; setStatus('Bereit – wirf!'); return; }
+      if (find(grabHi(), det.baseline).status === 'shadow') { det.baseline = grabHi(); det.still = tl; setStatus('Bereit – wirf!'); return; }
       det.changed = true;
     }
+    // Sicherheitsnetz: Steckt etwas in der Scheibe, das im Bildwechsel untergegangen ist?
+    if (!det.changed && still > 1500 && det.still && now > det.look) { det.look = now + 1500; if (C.tileChange(tl, det.still, 10) > moveLimit(tl.n)) { det.changed = true; det.still = tl; } }
     if (!det.changed || still < 650) return;
     det.changed = false;
     var now2 = grabHi(), done = ev().done;
@@ -1319,7 +1338,7 @@
     if (r.status === 'shadow') { det.recheck = now + 1500; setStatus('Nur ein Schatten – bereit'); return; }
     if (r.status === 'none') { setStatus('Bereit – wirf!'); return; }
     var before = det.baseline;
-    det.baseline = now2; det.still = frame; det.handN = 0; det.onBoard = true; det.full = left || det.full;
+    det.baseline = now2; det.still = tl; det.handN = 0; det.onBoard = true; det.full = left || det.full;
     if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. Wurf bitte über „Wurf“ eintragen.'); return; }
     var tipV = fromHi(r.tip), vx = tipV.x, vy = tipV.y, d = dartAt(C.apply(H, vx, vy));
     lastTip = { x: vx, y: vy, label: d.label };
