@@ -26,11 +26,14 @@
   var X = window.DartExtras, log = X.createLog(window.indexedDB, 1500, 25, 12), shots = [];
 
   // ---------- Speicher & Spieler ----------
-  var mem = {}, ls = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } };
+  var mem = {}, memStore = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } }, ls = memStore;
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
   var store = DartStats.createStore(ls), selected = store.selection(), gameLog = null;
   var statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
-  // Beim allerersten Start die Spieler und Summen aus der alten App übernehmen (einmalig; später über „Daten“ erneut möglich)
+  store.repairWins();
+  // Bittet den Browser, die Daten bei Platzmangel nicht von selbst zu löschen
+  try { navigator.storage.persist().catch(function () {}); } catch (e) {}
+  // Beim allerersten Start die Spieler und Summen aus der alten App übernehmen (einmalig)
   if (window.DartLegacySeed && !ls.getItem('dart.seeded')) { store.importLegacy(window.DartLegacySeed); ls.setItem('dart.seeded', '1'); }
   // „Ich“ vorbelegen, solange nichts gewählt ist (änderbar unter Statistik → Mehr)
   if (!store.me()) { var meP = store.players().filter(function (p) { return p.name.toLowerCase() === 'arthur'; })[0]; if (meP) store.setMe(meP.id); }
@@ -357,14 +360,18 @@
   function turnRecord(p, t, bust) {
     return { p: p.id, s: t.start, d: t.darts.map(function (d) { return [d.m, d.n, d.x == null ? null : d.x, d.y == null ? null : d.y]; }), b: bust ? 1 : 0 };
   }
+  // Spielstand mit der laufenden Runde sichern. Läuft nach jeder Änderung, damit beim Schließen der Seite nichts fehlt.
   function saveGame() {
     if (!gameLog) return;
-    if (gameLog.turns.length) store.upsertGame(gameLog); else store.removeGame(gameLog.id);
+    var won = ev().won, g = {}, k; for (k in gameLog) g[k] = gameLog[k];
+    g.turns = turn.darts.length ? gameLog.turns.concat([turnRecord(players[cur], turn, ev().bust)]) : gameLog.turns;
+    g.done = won; g.w = won ? players[cur].id : null;
+    var ok = g.turns.length ? store.upsertGame(g) : (store.removeGame(g.id), true);
+    $('saveErr').classList.toggle('hidden', ok && ls !== memStore);
   }
   $('btnNew').onclick = function () {
     if (phase === 'game') {
-      if (!confirm('Spiel abbrechen? Bisherige Würfe bleiben in der Statistik.')) return;
-      if (gameLog && turn.darts.length) { gameLog.turns.push(turnRecord(players[cur], turn, ev().bust)); }
+      if (!ev().won && !confirm('Spiel abbrechen? Bisherige Würfe bleiben in der Statistik.')) return;
       saveGame(); gameLog = null;
     }
     stopListen(); hideTalk(); show('setup');
@@ -422,6 +429,7 @@
     }
     $('nextLabel').textContent = e.won ? 'Neues Spiel' : 'Weiter';
     $('btnAdd').disabled = e.done;
+    saveGame();
   }
   $('chips').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('slot')) { e.preventDefault(); e.target.click(); } });
   $('chips').onclick = function (e) {
@@ -489,7 +497,7 @@
       var h = history.pop();
       players = h.players; cur = h.cur; turn = { start: h.start, darts: h.darts.slice() };   // ganze Runde zurückholen, erst der nächste Tipp nimmt einen Wurf weg
       det.rebase = true; det.turnStart = false; clearTurnState();
-      if (gameLog) { gameLog.turns.length = h.tl; gameLog.done = false; gameLog.w = null; saveGame(); }
+      if (gameLog) gameLog.turns.length = h.tl;
     }
     hideAlt(); lastTip = null; render(); drawOverlay();
   };
@@ -509,13 +517,13 @@
     stopListen(); keepGood(); log.trim();
     var e = ev(), was = players[cur], had = turn.darts.length, short = !e.done;
     if (e.won) {
-      if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, false)); gameLog.done = true; gameLog.w = players[cur].id; saveGame(); }
+      saveGame();
       var wid = players[cur].id; gameLog = null;
       show('setup'); openStats(wid); return;
     }
     // auch eine unvollständige Runde (z. B. weniger als 3 Pfeile) lässt sich beenden
     history.push({ players: JSON.parse(JSON.stringify(players)), cur: cur, start: turn.start, darts: turn.darts.slice(), tl: gameLog ? gameLog.turns.length : 0 });
-    if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, e.bust)); saveGame(); }
+    if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, e.bust)); }
     var p = players[cur];
     p.rem = e.rem; p.darts += turn.darts.length; p.pts += e.bust ? 0 : turn.start - e.rem; p.last = e.bust ? 0 : turn.start - e.rem;
     cur = (cur + 1) % players.length;
@@ -594,45 +602,31 @@
     }).join('') + '</div>';
   }
 
-  function legacyHtml(lg) {
-    var gp = lg.games ? lg.wins / lg.games * 100 : 0, lp = lg.legs ? lg.legsWon / lg.legs * 100 : 0;
-    return sec('Aus der alten App') + '<div class="grid2">' +
-      statCard(fmt(lg.avg, 2), 'Ø 3-Dart', 'First 9: ' + fmt(lg.first9, 2), 'wide2') +
-      statCard(lg.games, 'Spiele', 'gewonnen: ' + lg.wins + ' (' + fmt(gp, 0) + ' %)') +
-      statCard(lg.legs, 'Legs', 'gewonnen: ' + lg.legsWon + ' (' + fmt(lp, 0) + ' %)') +
-      statCard(lg.max, 'Höchste Aufnahme', '') +
-      statCard(lg.c180, '180er', '140+: ' + lg.c140 + ' · 100+: ' + lg.c100 + ' · 60+: ' + lg.c60) +
-      statCard(lg.maxCo || '–', 'Höchstes Finish', lg.minDarts ? 'Wenigste Darts: ' + lg.minDarts : '') +
-      statCard(fmt(lg.coPct, 1) + ' %', 'Checkout-Quote', '') +
-      statCard(fmt(lg.dbl, 1) + ' %', 'Doppelquote', 'Triple: ' + fmt(lg.tri, 1) + ' %') +
-      '</div><p class="hint">Aus den Summen der alten App. Einzelne Würfe gibt es dort nicht, deshalb fehlen hier Heatmap und Verlauf. Neue Spiele zählen separat dazu.</p>';
-  }
-
   function emptyHtml(c) {
     return '<div class="panel"><p>' + (statsPeriod === 'all'
-      ? 'Für <b>' + esc(c.pl.name) + '</b> gibt es noch keine neuen Würfe. Nach dem nächsten Spiel siehst du hier Durchschnitt, Checkout-Quote, 180er und deine Heatmap.'
+      ? 'Diese Ansicht braucht einzelne Würfe, und für <b>' + esc(c.pl.name) + '</b> ist noch keiner gespeichert. Nach dem nächsten Spiel erscheint sie hier.'
       : 'Im Zeitraum „' + PNAME[statsPeriod] + '“ hat <b>' + esc(c.pl.name) + '</b> noch nicht gespielt. Wähle oben einen längeren Zeitraum.') + '</p></div>';
   }
 
   // ----- Überblick -----
   function tabOverview(c) {
-    var st = c.st, h = '';
+    var st = c.all, h = '';
     if (st.darts) {
       if (st.form.length) h += '<div class="form" role="img" aria-label="Letzte Spiele: ' + st.form.map(function (w) { return w ? 'Sieg' : 'Niederlage'; }).join(', ') + '"><span>Letzte Spiele</span>' +
         st.form.map(function (w) { return '<i class="fd ' + (w ? 'w' : 'l') + '">' + (w ? 'S' : 'N') + '</i>'; }).join('') + '</div>';
       h += '<div class="grid2">' +
         statCard(fmt(st.avg3), 'Ø 3-Dart', 'First 9: ' + fmt(st.first9), 'wide2') +
         statCard(st.games, 'Spiele', 'gewonnen: ' + st.wins + ' (' + fmt(st.winPct, 0) + ' %)') +
-        statCard(st.highTurn, 'Höchste Aufnahme', st.turns + ' Aufnahmen') +
+        statCard(st.highTurn, 'Höchste Aufnahme', 'aus ' + st.darts + ' Darts') +
         statCard(st.c180, '180er', '140+: ' + st.c140 + ' · 100+: ' + st.c100 + ' · 60+: ' + st.c60) +
         statCard(st.highFinish || '–', 'Höchstes Finish', st.avgFinish ? 'Ø Finish: ' + fmt(st.avgFinish, 0) : '') +
         statCard(st.bestLeg || '–', 'Bestes Leg (Darts)', '') +
-        statCard(st.dblAttempts ? fmt(st.dblPct, 0) + ' %' : '–', 'Doppelquote', st.dblHits + ' von ' + st.dblAttempts + ' Versuchen') +
-        statCard(fmt(st.t20Pct, 1) + ' %', 'Triple-20-Quote', st.t20 + ' von ' + st.darts + ' Darts') +
-        statCard(st.busts, 'Überworfen', st.turns ? fmt(st.busts / st.turns * 100, 0) + ' % der Aufnahmen' : '') +
+        statCard(st.dblAttempts ? fmt(st.dblPct, 0) + ' %' : '–', 'Doppelquote (Finish)', st.dblHits + ' von ' + st.dblAttempts + ' Versuchen') +
+        statCard(fmt(st.triPct, 1) + ' %', 'Triple-Quote', st.triples + ' von ' + st.darts + ' Darts') +
+        (st.newDarts ? statCard(fmt(st.t20Pct, 1) + ' %', 'Triple-20-Quote', st.t20 + ' von ' + st.newDarts + ' Darts') +
+          statCard(st.busts, 'Überworfen', st.turns ? 'in ' + st.turns + ' Aufnahmen' : '') : '') +
         '</div>';
     }
-    if (c.lg) h += legacyHtml(c.lg);
     return h || emptyHtml(c);
   }
 
@@ -643,7 +637,7 @@
     var h = '';
     if (tr.length < 2) h += '<div class="panel"><p class="hint">Für einen Verlauf braucht es mindestens zwei Spiele.</p></div>';
     else {
-      h += sec('Ø 3-Dart pro Spiel') + '<div class="panel"><p class="cs">Letzte ' + tr.length + ' Spiele. Die gestrichelte Linie ist dein Durchschnitt (' + fmt(st.avg3) + ').</p>' +
+      h += sec('Ø 3-Dart pro Spiel') + '<div class="panel"><p class="cs">Letzte ' + tr.length + ' Spiele. Die gestrichelte Linie ist der Durchschnitt dieser Ansicht (' + fmt(st.avg3) + ').</p>' +
         CH.line({
           label: 'Ø 3-Dart pro Spiel, zuletzt ' + fmt(tr[tr.length - 1].avg), ref: { v: st.avg3, label: 'Ø ' + fmt(st.avg3) },
           pts: tr.map(function (t) { return { v: t.avg, x: dShort(t.ts), tip: fmt(t.avg) + ' Ø 3-Dart\n' + dLong(t.ts) + (t.win ? ' · Sieg' : '') }; })
@@ -739,7 +733,6 @@
     all.forEach(function (x) { rows.push({ name: x.p.name, v: x.v, text: x.v == null ? '' : M.f(x.v), hi: x.p.id === statsPid, tip: (x.v == null ? 'Kein Wert' : M.f(x.v)) + '\n' + x.p.name + ' · ' + M.name }); });
     var h = '<div class="heatctl"><label for="cmpSel">Anzeigen:</label><select id="cmpSel">' + METRICS.map(function (x) { return '<option value="' + x.k + '"' + (x.k === M.k ? ' selected' : '') + '>' + x.name + '</option>'; }).join('') + '</select></div>';
     h += '<div class="panel">' + CH.ranking({ rows: rows }) + '</div>';
-    h += '<p class="hint">' + (statsPeriod === 'all' ? 'Alte und neue Spiele zusammen. Durchschnitte und Quoten stammen aus den neuen Spielen, sonst aus der alten App.' : 'Nur neue Spiele im Zeitraum „' + PNAME[statsPeriod] + '“. Die Zahlen der alten App gibt es nur bei „Alle“.') + '</p>';
     h += sec('Alle Zahlen') + '<div class="panel"><table class="cmp"><tr><th>Spieler</th><th>Sp.</th><th>Siege</th><th>Ø</th><th>180</th><th>Finish</th></tr>' +
       all.slice().sort(function (a, b) { return list.indexOf(a.p) - list.indexOf(b.p); }).map(function (x) {
         return '<tr><td>' + esc(x.p.name) + '</td><td>' + x.m.games + '</td><td>' + x.m.wins + '</td><td>' + (x.m.avg ? fmt(x.m.avg) : '–') + '</td><td>' + x.m.c180 + '</td><td>' + (x.m.highFinish || '–') + '</td></tr>';
@@ -769,12 +762,12 @@
       var q = SD.computeStats([g], statsPid), who = g.pl.map(function (id) { return (g.done && g.w === id ? '✓ ' : '') + esc(names[id] || '?'); }).join(', ');
       return '<div class="grow"><div class="gi"><b>' + dLong(g.ts) + '</b> <span class="dim">' + g.start + (g.dbl ? ' · Double-Out' : '') + (g.done ? '' : ' · offen') + '</span><div class="dim">' + who + '</div></div>' +
         '<div class="gavg"><b>' + (q.darts ? fmt(q.avg3) : '–') + '</b><span>Ø</span></div>' +
-        '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>';
+        '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>' +
+        (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
     }).join('') + '</div>';
     h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
       '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich behält sie auch ein paar Bilder von Würfen, die stimmten. Alles bleibt auf diesem Handy, bis du die Datei selbst weitergibst.</p></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
-      (window.DartLegacySeed ? '<div class="row"><button id="legacyBtn" class="ghost">' + ic('up') + 'Daten der alten App übernehmen</button></div>' : '') +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
       '<div class="row"><button id="renameBtn" class="ghost">' + ic('edit') + 'Umbenennen</button><button id="delBtn" class="ghost danger">' + ic('trash') + esc(c.pl.name) + ' löschen</button></div>' +
       '<p class="hint">Alles liegt nur in diesem Browser. Mit „Sichern“ erzeugst du eine Datei als Backup, z. B. vor einem Handywechsel.</p></div>';
@@ -787,7 +780,7 @@
     tipHide();
     if (!list.length) { body.innerHTML = '<p class="hint">Noch keine Spieler. Lege auf dem Startbildschirm Spieler an und spiele ein Spiel, dann erscheinen hier die Statistiken.</p>'; return; }
     var games = SD.filterGames(store.games(), statsPeriod), st = SD.computeStats(games, statsPid), pl = list.filter(function (p) { return p.id === statsPid; })[0];
-    var c = { list: list, games: games, st: st, pl: pl, lg: statsPeriod === 'all' ? store.legacy(statsPid) : null };
+    var c = { list: list, games: games, st: st, pl: pl, all: SD.merge(st, statsPeriod === 'all' ? store.legacy(statsPid) : null) };
     var me = store.me(), ordered = list.slice().sort(function (a, b) { return (b.id === me) - (a.id === me); });
     var h = '<div class="plist scroll">' + ordered.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '" aria-pressed="' + (p.id === statsPid) + '">' + (p.id === statsPid ? '<b>' + ic('check') + '</b>' : '') + esc(p.name) + (p.id === me ? '<small>Ich</small>' : '') + '</button>'; }).join('') + '</div>' +
       '<div class="period">' + seg('period', PERIODS, statsPeriod, 'Zeitraum') + '</div>' +
@@ -986,6 +979,7 @@
     if (ds.tab) { statsTab = ds.tab; renderStats(); return keepTabsInView(); }
     if (ds.hmode) { heatMode = ds.hmode; return renderStats(); }
     if (ds.hpos != null) { heatPos = +ds.hpos; return renderStats(); }
+    if (ds.gwin) { store.setWinner(ds.gwin, ds.wpid); return renderStats(); }
     if (ds.gdel) {
       if (confirm('Dieses Spiel löschen? Es fließt dann nicht mehr in die Statistik ein.')) { store.removeGame(ds.gdel); renderStats(); }
       return;
@@ -995,11 +989,7 @@
     else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo); } }
     else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
     else if (id === 'importBtn') { $('importFile').click(); }
-    else if (id === 'legacyBtn') {
-      var n = store.importLegacy(window.DartLegacySeed);
-      alert(n + ' Spieler mit Statistiken aus der alten App übernommen.');
-      renderPlayers(); renderStats();
-    } else if (id === 'renameBtn') {
+    else if (id === 'renameBtn') {
       var cur0 = store.players().filter(function (p) { return p.id === statsPid; })[0], nn = prompt('Neuer Name:', cur0 ? cur0.name : '');
       if (nn && store.renamePlayer(statsPid, nn)) { renderStats(); renderPlayers(); }
     } else if (id === 'delBtn') {

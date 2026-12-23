@@ -13,6 +13,13 @@
   // Muss dieser Spieler im Spiel g mit einem Doppel beenden?
   function needsDouble(g, pid) { return !!g.dbl && !(g.so && g.so.indexOf(pid) >= 0); }
 
+  // Beendet diese Aufnahme das Leg?
+  function turnWins(g, t) {
+    var rem = t.s, l = t.d[t.d.length - 1]; if (!l || t.b) return false;
+    t.d.forEach(function (d) { rem -= pts(d[0], d[1]); });
+    return rem === 0 && (!needsDouble(g, t.p) || l[0] === 2);
+  }
+
   // ---------- Speicher ----------
   function createStore(storage) {
     function read(k, def) { try { var v = storage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
@@ -64,6 +71,17 @@
         return write('dart.games', games);
       },
       removeGame: function (id) { write('dart.games', api.games().filter(function (g) { return g.id !== id; })); },
+      // Sieger nachtragen, wenn ein Spiel nicht ordentlich beendet wurde
+      setWinner: function (id, pid) {
+        return write('dart.games', api.games().map(function (g) { if (g.id === id && g.pl.indexOf(pid) >= 0) { g.done = true; g.w = pid; } return g; }));
+      },
+      // Offene Spiele, deren letzter Wurf ein Finish war, sind gewonnen
+      repairWins: function () {
+        var n = 0, gs = api.games();
+        gs.forEach(function (g) { var t = g.turns[g.turns.length - 1]; if (!g.done && t && turnWins(g, t)) { g.done = true; g.w = t.p; n++; } });
+        if (n) write('dart.games', gs);
+        return n;
+      },
       newGameId: function () { return newId('g'); },
       // „Ich“: dieser Spieler steht in der Statistik immer zuerst
       me: function () { var id = read('dart.me', null); return api.players().some(function (p) { return p.id === id; }) ? id : null; },
@@ -153,8 +171,9 @@
         if (scored >= 60) s.c60++;
         if (ti < 3) { p9 += scored; d9 += t.d.length; }
       });
-      if (g.done && g.w === pid) {
-        var last = mine[mine.length - 1];
+      // von Hand eingetragene Sieger haben keinen letzten Wurf: kein Finish und kein bestes Leg daraus ableiten
+      var last = mine[mine.length - 1];
+      if (g.done && g.w === pid && turnWins(g, last)) {
         finishes.push(last.s);
         if (last.s > s.highFinish) s.highFinish = last.s;
         if (gd < bestLeg) bestLeg = gd;
@@ -164,7 +183,7 @@
       s.heatGames.push({ ts: g.ts, pts: heat });
     });
     s.avg3 = s.darts ? s.points / s.darts * 3 : 0;
-    s.first9 = d9 ? p9 / d9 * 3 : 0;
+    s.p9 = p9; s.d9 = d9; s.first9 = d9 ? p9 / d9 * 3 : 0;
     s.winPct = s.games ? s.wins / s.games * 100 : 0;
     s.avgFinish = finishes.length ? finishes.reduce(function (a, b) { return a + b; }, 0) / finishes.length : 0;
     s.bestLeg = bestLeg === Infinity ? 0 : bestLeg;
@@ -237,18 +256,35 @@
     return from ? games.filter(function (g) { return g.ts >= from; }) : games;
   }
 
-  // Kennzahlen für den Spielervergleich: neue Spiele plus (falls übergeben) die Summen der alten App.
-  // Zähler und Höchstwerte werden zusammengelegt; Durchschnitte und Quoten stammen aus den neuen Spielen, sonst aus der alten App.
+  // Summen der alten App einrechnen. Dort gibt es nur Schnitte und Quoten je Spieler; daraus ergeben sich die Anzahlen:
+  // Darts = Pfeile je Spiel x Spiele, Punkte = Ø x Darts / 3, Versuche aufs Finish = gewonnene Legs / Checkout-Quote.
+  // First 9 wird mit 9 Darts je Leg gewichtet (Näherung). Triple 20 und Überworfen kennt die alte App nicht.
+  function merge(st, lg) {
+    var o = {}, k; for (k in st) o[k] = st[k];
+    o.newDarts = st.darts; o.triples = st.dist.triple;
+    if (lg) {
+      var d = Math.round((lg.darts || 0) * (lg.games || 0)), n9 = Math.min(d, 9 * (lg.legs || lg.games || 0));
+      o.games += lg.games || 0; o.wins += lg.wins || 0;
+      o.darts += d; o.points += (lg.avg || 0) * d / 3;
+      o.d9 += n9; o.p9 += (lg.first9 || 0) * n9 / 3;
+      o.triples += Math.round((lg.tri || 0) * d / 100);
+      if (lg.coPct) { o.dblHits += lg.legsWon || 0; o.dblAttempts += Math.round((lg.legsWon || 0) / lg.coPct * 100); }
+      ['c60', 'c100', 'c140', 'c180'].forEach(function (c) { o[c] += lg[c] || 0; });
+      o.highTurn = Math.max(o.highTurn, lg.max || 0); o.highFinish = Math.max(o.highFinish, lg.maxCo || 0);
+      if (lg.minDarts) o.bestLeg = o.bestLeg ? Math.min(o.bestLeg, lg.minDarts) : lg.minDarts;
+    }
+    o.avg3 = o.darts ? o.points / o.darts * 3 : 0; o.first9 = o.d9 ? o.p9 / o.d9 * 3 : 0;
+    o.winPct = o.games ? o.wins / o.games * 100 : 0; o.dblPct = o.dblAttempts ? o.dblHits / o.dblAttempts * 100 : 0;
+    o.triPct = o.darts ? o.triples / o.darts * 100 : 0;
+    return o;
+  }
+  // Kennzahlen für den Spielervergleich; null, wenn es keinen Wert gibt
   function metrics(st, lg) {
-    lg = lg || {};
-    var games = st.games + (lg.games || 0), wins = st.wins + (lg.wins || 0);
+    var o = merge(st, lg);
     return {
-      games: games, wins: wins, winPct: games ? wins / games * 100 : null,
-      avg: st.darts ? st.avg3 : (lg.avg || null),
-      dblPct: st.dblAttempts ? st.dblPct : (lg.dbl != null ? lg.dbl : null),
-      triPct: st.darts ? st.triPct : (lg.tri != null ? lg.tri : null),
-      c60: st.c60 + (lg.c60 || 0), c180: st.c180 + (lg.c180 || 0),
-      highTurn: Math.max(st.highTurn, lg.max || 0), highFinish: Math.max(st.highFinish, lg.maxCo || 0)
+      games: o.games, wins: o.wins, winPct: o.games ? o.winPct : null, avg: o.darts ? o.avg3 : null,
+      dblPct: o.dblAttempts ? o.dblPct : null, triPct: o.darts ? o.triPct : null,
+      c60: o.c60, c180: o.c180, highTurn: o.highTurn, highFinish: o.highFinish
     };
   }
 
@@ -280,7 +316,7 @@
     return grid;
   }
 
-  var api = { needsDouble: needsDouble, pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, checkout: checkout, filterGames: filterGames, metrics: metrics, bias: bias, heatGrid: heatGrid };
+  var api = { needsDouble: needsDouble, pts: pts, isDoubleChance: isDoubleChance, createStore: createStore, computeStats: computeStats, heatPoints: heatPoints, checkout: checkout, filterGames: filterGames, metrics: metrics, merge: merge, turnWins: turnWins, bias: bias, heatGrid: heatGrid };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartStats = api;
 })(typeof self !== 'undefined' ? self : this);

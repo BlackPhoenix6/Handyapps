@@ -170,7 +170,7 @@ assert.strictEqual(st.games().length, 0);
   assert.strictEqual(S.filterGames(gs, 'today', now).length, 1);
   // Vergleich mit Altdaten
   const m = S.metrics(S.computeStats([], a.id), { games: 5, wins: 2, avg: 27.5, dbl: 4, tri: 6, c60: 3, c180: 1, max: 100, maxCo: 40 });
-  assert.strictEqual(m.games, 5); assert.strictEqual(m.avg, 27.5); assert.strictEqual(m.winPct, 40);
+  assert.strictEqual(m.games, 5); assert.strictEqual(m.avg, null, 'ohne Darts kein Schnitt'); assert.strictEqual(m.winPct, 40);
   assert.strictEqual(m.c60, 3); assert.strictEqual(m.highFinish, 40);
   const m0 = S.metrics(S.computeStats([], a.id), null);
   assert.strictEqual(m0.avg, null); assert.strictEqual(m0.winPct, null);
@@ -190,6 +190,30 @@ assert.strictEqual(st.games().length, 0);
   const m2 = {}, s2 = S.createStore({ getItem: k => k in m2 ? m2[k] : null, setItem: (k, v) => { m2[k] = v; } });
   s2.importAll(st.exportAll()); assert.deepStrictEqual(s2.players().map(p => !!p.so), [false, true]);
   st.setFlag(b.id, 'so', false); assert(!st.players()[1].so);
+}
+
+// Alte Summen werden mit den neuen Spielen verrechnet
+{
+  const seed = require('../legacy-seed.js'), lg = seed.find(r => r.name === 'Arthur');
+  const g = { id: 'n', ts: 1, start: 101, dbl: true, pl: ['a'], done: true, w: 'a', turns: [T('a', 101, [[3, 20, 0, 0], [1, 1, 0, 0], [1, 20, 0, 0]]), T('a', 20, [[2, 10, 0, 0]])] };
+  const st = S.computeStats([g], 'a'), only = S.merge(S.computeStats([], 'a'), lg), both = S.merge(st, lg);
+  assert(Math.abs(only.avg3 - 29.64) < 1e-6 && Math.abs(only.first9 - 37.58) < 1e-6 && Math.abs(only.dblPct - 8.9) < 0.01 && Math.abs(only.triPct - 6.99) < 0.01);
+  assert.strictEqual(both.darts, 815 + 4); assert.strictEqual(both.games, 19); assert.strictEqual(both.wins, 12);
+  assert.strictEqual(both.dblAttempts, 146 + 2); assert.strictEqual(both.triples, 57 + 1); assert.strictEqual(both.bestLeg, 4);
+  assert(both.avg3 > 29.64 && both.avg3 < st.avg3); assert.strictEqual(st.games, 1, 'Ausgangswerte bleiben unverändert');
+}
+
+// Nicht ordentlich beendete Spiele: Sieg erkennen oder nachtragen
+{
+  const s = S.createStore(mem()), a = s.addPlayer('A'), b = s.addPlayer('B'), base = { start: 101, dbl: true, so: [b.id], pl: [a.id, b.id], done: false, w: null };
+  s.upsertGame({ ...base, id: '1', ts: 1, turns: [T(a.id, 40, [[2, 20, 0, 0]])] });              // Finish mit Doppel
+  s.upsertGame({ ...base, id: '2', ts: 2, turns: [T(b.id, 20, [[1, 20, 0, 0]])] });              // Single-Out-Spieler
+  s.upsertGame({ ...base, id: '3', ts: 3, turns: [T(a.id, 20, [[1, 20, 0, 0]])] });              // kein gültiges Finish
+  s.upsertGame({ ...base, id: '4', ts: 4, turns: [T(b.id, 60, [[1, 20, 0, 0]])] });
+  assert.strictEqual(s.repairWins(), 2); assert.strictEqual(s.repairWins(), 0);
+  assert.deepStrictEqual(s.games().map(g => g.w), [a.id, b.id, null, null]);
+  s.setWinner('4', b.id); const sb = S.computeStats(s.games(), b.id);
+  assert.strictEqual(sb.wins, 2); assert.strictEqual(sb.highFinish, 20, 'nachgetragener Sieg zählt nicht als Finish'); assert.strictEqual(sb.bestLeg, 1);
 }
 
 console.log('Statistik-Tests bestanden');

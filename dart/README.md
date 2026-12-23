@@ -58,9 +58,12 @@ Der Spieler „Ich“ steht in der Statistik immer zuerst und ist beim Öffnen v
 Tippe oder fahre auf einen Punkt, eine Säule oder ein Feld, dann erscheint der genaue Wert. Unter jedem Diagramm gibt es „Werte als Tabelle“. Die Diagramme sind reines SVG ohne fremde Bibliothek (`charts.js`).
 
 ## Daten aus der alten App
-Beim allerersten Start legt die App die 9 Spieler der alten Darts-App an (Zoe, Ilja, Levi, Felix, Birgit, Arthur, Jonah, Sasha, Renate) und hängt ihre Summen an: Spiele, Siege, Legs, Ø, First 9, 60+/100+/140+/180, höchstes Finish, Checkout-, Doppel- und Triple-Quote. Sie stehen in der Statistik im Block „Aus der alten App“ und zählen im Spielervergleich bei Spielen, Siegen, 180ern und Finish mit.
+Beim allerersten Start legt die App die 9 Spieler der alten Darts-App an (Zoe, Ilja, Levi, Felix, Birgit, Arthur, Jonah, Sasha, Renate) und hängt ihre Summen an: Spiele, Siege, Legs, Ø, First 9, 60+/100+/140+/180, höchstes Finish, Checkout-, Doppel- und Triple-Quote. Sie sind in Überblick und Vergleich mit den neuen Spielen verrechnet (Zeitraum „Alle“). Anzahl der Darts, Punkte und Finish-Versuche ergeben sich aus den Schnitten und Quoten; First 9 ist mit 9 Darts je Leg genähert.
 
-Aus der alten App gibt es nur Summen, keine einzelnen Würfe. Deshalb gibt es dafür keine Heatmap und keinen Verlauf. Die Zahlen stammen aus Screenshots (`legacy-seed.js`). Unter „Statistik → Daten“ kannst du sie mit „Daten der alten App übernehmen“ erneut einlesen. Vorhandene Spieler mit gleichem Namen werden dabei nicht doppelt angelegt.
+Einzelne Würfe gibt es aus der alten App nicht. Verlauf, Treffer, Heatmap, Triple-20-Quote und „Überworfen“ zeigen deshalb nur neue Spiele. Die Zahlen stammen aus Screenshots (`legacy-seed.js`).
+
+## Wann wird gespeichert?
+Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browsers. Wurde ein Spiel ohne Sieger beendet, steht es unter „Statistik → Mehr“ als „offen“, dort lässt sich der Sieger nachtragen. Kann die App nicht speichern, zeigt sie im Spiel eine Warnung.
 
 ## Wann ist die App bereit?
 Ein Wurf wird ausgewertet, sobald das Bild kurz ruhig ist. Dafür vergleicht die App gemittelte Kacheln (rund 1500 auf der Scheibe) statt einzelner Bildpunkte. Bildrauschen, Belichtungsautomatik und Streifen flackernder Lampen werden herausgerechnet, dauerndes leichtes Zittern gilt als Grundrauschen. „Bewegung…“ erscheint erst, wenn sich länger als etwa eine halbe Sekunde etwas vor der Scheibe bewegt.
