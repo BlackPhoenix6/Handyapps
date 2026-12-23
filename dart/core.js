@@ -252,8 +252,10 @@
   // ---- Pfeil-Erkennung in Farbe -----------------------------------------
   // Bildrichtung, in die ein Pfeil aus der Scheibe ragt (Projektion der Scheibennormalen).
   // b2i: Scheibe (mm) -> Bild (px). Rückgabe: Funktion (x,y mm, Höhe mm) -> Bildpunkt, oder null
-  function poseOf(b2i, w, h) {
-    var S = [1, 0, -w / 2, 0, 1, -h / 2, 0, 0, 1], M = [], r, c, k;
+  // cam = {cx, cy, w}: Bildmitte und Bildbreite der ganzen Kamera, falls nur ein Ausschnitt untersucht wird
+  function poseOf(b2i, w, h, cam) {
+    var cx = cam ? cam.cx : w / 2, cy = cam ? cam.cy : h / 2; if (cam) w = cam.w;
+    var S = [1, 0, -cx, 0, 1, -cy, 0, 0, 1], M = [], r, c, k;
     for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) { var v = 0; for (k = 0; k < 3; k++) v += S[3 * r + k] * b2i[3 * k + c]; M.push(v); }
     var den = M[7] * M[7] - M[6] * M[6], f2 = 0;
     var n1 = M[0] * M[0] + M[3] * M[3], n2 = M[1] * M[1] + M[4] * M[4], cr = M[6] * M[7];
@@ -269,7 +271,7 @@
     if (n[2] > 0) n = n.map(function (q) { return -q; });   // zur Kamera hin
     var proj = function (x, y, z) {
       var X = a[0] * x + b[0] * y + n[0] * z + t[0], Y = a[1] * x + b[1] * y + n[1] * z + t[1], Z = a[2] * x + b[2] * y + n[2] * z + t[2];
-      return { x: w / 2 + f * X / Z, y: h / 2 + f * Y / Z };
+      return { x: cx + f * X / Z, y: cy + f * Y / Z };
     };
     return isFinite(proj(0, 0, 100).x) ? proj : null;
   }
@@ -283,8 +285,8 @@
   }
 
   // Bildbereich, in dem Pfeile zu sehen sein können: Scheibe plus der Raum bis 150 mm davor
-  function dartMask(Hm, w, h) {
-    var pose = poseOf(invert(Hm), w, h), mask = buildMask(Hm, w, h, 1, 200), t = calTargets();
+  function dartMask(Hm, w, h, cam) {
+    var pose = poseOf(invert(Hm), w, h, cam), mask = buildMask(Hm, w, h, 1, 200), t = calTargets();
     if (pose) [50, 100, 150].forEach(function (z) {
       var Hz = calibrate(t.map(function (p) { return pose(p.x, p.y, z); })), m = Hz && buildMask(Hz, w, h, 1, 185);
       if (m) for (var i = 0; i < m.length; i++) if (m[i]) mask[i] = 1;
@@ -313,15 +315,35 @@
     0.189, -0.152, -1.598, -0.026, -0.012, -1.029, -0.162, 0.118, -1.152, -0.192, -0.204, 0.234,
     -1.793, 0.343, -0.579, -1.217, -0.082, -0.114, 11.048, -8.427, 0.71, 1.675];
 
+  function halve(a, w, h) {
+    var hw = w >> 1, hh = h >> 1, b = new Uint8ClampedArray(hw * hh * 4);
+    for (var y = 0; y < hh; y++) for (var x = 0; x < hw; x++) for (var c = 0, i = 4 * (2 * y * w + 2 * x), k = 4 * (y * hw + x); c < 3; c++) b[k + c] = (a[i + c] + a[i + 4 + c] + a[i + 4 * w + c] + a[i + 4 * w + 4 + c]) / 4;
+    return b;
+  }
+
   // Neuen Pfeil in RGBA-Bildern finden. Schatten (alle Farben gleich stark abgedunkelt) zählen nicht.
   // opts: thr, H (Bild -> mm). Rückgabe: {status:'none'|'shadow'|'hand'|'unsure'|'dart', tip}
   function findDart(cur, ref, mask, w, h, opts) {
     var o = opts || {}, thr = o.thr || 35, n = w * h, i, c, k;
-    var b2i = o.H ? invert(o.H) : null, pose = b2i ? poseOf(b2i, w, h) : null;
+    var b2i = o.H ? invert(o.H) : null, pose = b2i ? poseOf(b2i, w, h, o.cam) : null;
     var c0 = b2i ? apply(b2i, 0, 0) : null, e0 = b2i ? apply(b2i, 50, 0) : null, e1 = b2i ? apply(b2i, 0, 50) : null;
     var pxmm = b2i ? (Math.hypot(e0.x - c0.x, e0.y - c0.y) + Math.hypot(e1.x - c0.x, e1.y - c0.y)) / 100 : w / 700;
+    // Hohe Auflösung: erst im halb so großen Bild suchen, dann nur die besten Lagen im scharfen Bild nachmessen
+    if (b2i && pxmm > 1.4 && !o.seeds) {
+      var hw = w >> 1, hh = h >> 1, hm = new Uint8Array(hw * hh), S2 = [2, 0, 0.5, 0, 2, 0.5, 0, 0, 1], H2 = [], hr, hc;
+      for (i = 0; i < hm.length; i++) hm[i] = mask[2 * ((i / hw) | 0) * w + 2 * (i % hw)];
+      for (hr = 0; hr < 3; hr++) for (hc = 0; hc < 3; hc++) H2.push(o.H[3 * hr] * S2[hc] + o.H[3 * hr + 1] * S2[3 + hc] + o.H[3 * hr + 2] * S2[6 + hc]);
+      var o2 = {}, cm = o.cam || { cx: w / 2, cy: h / 2, w: w }; Object.keys(o).forEach(function (key) { o2[key] = o[key]; });
+      o2.H = H2; o2.cam = { cx: (cm.cx - 0.5) / 2, cy: (cm.cy - 0.5) / 2, w: cm.w / 2 }; o2.minScore = -1e9; delete o2.probe; delete o2.weights;
+      var half = findDart(halve(cur, w, h), halve(ref, w, h), hm, hw, hh, o2);
+      if (!half.cands) return half;
+      o2 = {}; Object.keys(o).forEach(function (key) { o2[key] = o[key]; }); o2.seeds = half.cands;
+      var fine = findDart(cur, ref, mask, w, h, o2);
+      fine.area = half.area;
+      return fine;
+    }
 
-    var sh = findShift(cur, ref, mask, w, h, 3), so = sh.y * w + sh.x;
+    var sh = findShift(cur, ref, mask, w, h, pxmm > 1.4 ? 5 : 3), so = sh.y * w + sh.x;
     // Belichtung / Weißabgleich: mittleres Verhältnis je Farbkanal
     var gain = [1, 1, 1], cnt = 0;
     for (c = 0; c < 3; c++) {
@@ -479,7 +501,8 @@
       return score(p0, x, y, lx, ly, shadowRay(p0, dx, dy, Math.hypot(dx, dy) || 1));
     }
     var top = [], RT = 180, x0, y0, lx, ly, p0, v0;
-    for (y0 = mid.y - RT; y0 <= mid.y + RT; y0 += 6) for (x0 = mid.x - RT; x0 <= mid.x + RT; x0 += 6) {
+    if (o.seeds) top = o.seeds.map(function (q3) { return q3.slice(); });
+    else for (y0 = mid.y - RT; y0 <= mid.y + RT; y0 += 6) for (x0 = mid.x - RT; x0 <= mid.x + RT; x0 += 6) {
       if (x0 * x0 + y0 * y0 > 190 * 190) continue;
       p0 = pose(x0, y0, 0); var loc = -99, la = 0, lb = 0;
       for (lx = -0.3; lx <= 0.31; lx += 0.1) for (ly = -0.3; ly <= 0.31; ly += 0.1) {
@@ -516,6 +539,7 @@
     });
     top.sort(function (u, v) { return v[0] - u[0]; });
     if (o.probe) o.probe(top.concat(rough), function (x, y, lx, ly) { total(pose(x, y, 0), x, y, lx, ly); return Array.from(F); });
+    out.cands = top;
     var B = top[0];
     // zweitbeste Lage in einem anderen Feld: kleiner Abstand = unsicher
     var lab = scoreAt(B[1], B[2]).label;

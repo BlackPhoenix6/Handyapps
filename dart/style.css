@@ -357,3 +357,8 @@ label.chk{flex-direction:row;align-items:center;gap:10px;min-height:44px;font-si
   #miniCv{width:84px}.mini-hit b{font-size:36px}.mini-status{min-height:0}
   .ingame .slot{min-height:64px;padding:6px;font-size:30px}.ingame .board{margin-top:4px}
 }
+
+.vpick{padding:10px 0}
+.vpick>div{display:flex;gap:8px;margin-top:8px}
+.vpick select{flex:1;min-width:0;margin:0}
+.vpick button{flex:none;width:auto}

@@ -28,13 +28,13 @@ Die Gewichte der einzelnen Merkmale (`WEIGHTS` in `core.js`) sind an gerenderten
 Ist Double-Out an, steht darunter für jeden ausgewählten Spieler ein Schalter. Eingeschaltet darf er mit jedem Feld beenden. Die Wahl bleibt gespeichert; Birgit und Renate sind vorbelegt. Ihre Würfe zählen dann nicht in die Doppelquote.
 
 ## Kommentare
-Zu besonders guten und schlechten Würfen sagt und zeigt die App einen Spruch. Spieler unter „Mehr Kommentare für“ bekommen mehr und persönlichere (Birgit und Renate sind vorbelegt). Die Sprüche stehen in `extras.js` unter `TALK`.
+Die App sagt und zeigt Sprüche zu guten, schlechten, mittleren und kuriosen Aufnahmen, dazu bei Führungswechsel, Serien, Comebacks und wenn das Finish in Reichweite kommt. Spieler unter „Mehr Kommentare für“ bekommen mehr und persönlichere (Birgit und Renate sind vorbelegt). Die Sprüche stehen in `extras.js` unter `TALK`. Vorgelesen werden sie von einer Stimme des Geräts (auf dem Startbildschirm wählbar), Tempo und Tonhöhe richten sich nach dem Anlass.
 
 ## Per Sprache korrigieren (Test)
 Eingeschaltet hört die App nach jedem Wurf kurz zu. „Falsch, Triple 20“ ersetzt den letzten Wurf, „Falsch, zweiter, Doppel 16“ den zweiten, „Falsch, daneben“ zählt 0, „Falsch, kein Wurf“ löscht ihn. Ohne „falsch“, „nein“ oder „Korrektur“ passiert nichts. Der Browser schickt den Ton zur Erkennung meist an seinen Anbieter (Chrome: Google).
 
 ## Fehlerprotokoll
-Jeder Wurf der Kamera wird mit den Messwerten der Erkennung notiert. Bei Korrekturen kommen die Bilder der Scheibe vor und nach dem Wurf dazu (höchstens 30 Fälle). Alles liegt in der IndexedDB des Browsers, bis man es unter Statistik → Mehr → „Protokoll speichern“ als Datei sichert. `node tools/replay.js <Datei>` spielt die Fälle mit der aktuellen Erkennung nach.
+Jeder Wurf der Kamera wird mit den Messwerten der Erkennung notiert. Bei Korrekturen kommen die Bilder der Scheibe vor und nach dem Wurf dazu (höchstens 25 Fälle), zum Vergleich auch zu bis zu 12 unkorrigierten Würfen. Alles liegt in der IndexedDB des Browsers, bis man es unter Statistik → Mehr → „Protokoll speichern“ als Datei sichert. `node tools/replay.js <Datei>` spielt die Fälle mit der aktuellen Erkennung nach.
 
 ## Automatisch weiter
 - Die App merkt sich zu Beginn jeder Runde die leere Scheibe. Greift eine Hand hin und ist die Scheibe danach wieder leer, wechselt sie zum nächsten Spieler.

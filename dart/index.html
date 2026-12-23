@@ -96,12 +96,16 @@
         <input type="checkbox" id="autoNext" checked>
       </label>
       <label class="switch">
-        <span>Kommentare<small>Sprüche zu besonders guten und schlechten Würfen</small></span>
+        <span>Kommentare<small>Sprüche zu guten, schlechten und kuriosen Würfen</small></span>
         <input type="checkbox" id="talk" checked>
       </label>
       <div id="funBox" class="sout hidden" role="group" aria-labelledby="funHead">
         <p id="funHead"><b>Mehr Kommentare für</b></p>
         <div id="funList" class="plist"></div>
+      </div>
+      <div class="vpick">
+        <label for="voicePick"><b>Stimme</b></label>
+        <div><select id="voicePick"></select><button id="voiceTry" class="ghost" type="button">Anhören</button></div>
       </div>
       <label class="switch">
         <span>Per Sprache korrigieren (Test)<small>Nach jedem Wurf kurz zuhören. Sage zum Beispiel „Falsch, Triple 20“. Der Browser schickt den Ton zur Erkennung meist an seinen Anbieter, bei Chrome an Google.</small></span>

@@ -9,7 +9,7 @@ for (const [t, want] of [
   ['Triple 20', null], ['', null], ['60', null], ['falsch 19 nein 7', L(1, 7)]
 ]) assert.strictEqual(say(t), want, t);
 
-const D = (m, n) => C.dart(m, n), turn = (start, ds, fav) => X.event(C.evaluateTurn(start, ds, true), ds, start, fav);
+const D = (m, n) => C.dart(m, n), turn = (start, ds, fav, ctx) => X.event(C.evaluateTurn(start, ds, true), ds, start, fav, Object.assign({ rnd: () => 0.99 }, ctx));
 assert.strictEqual(turn(501, [D(3, 20), D(3, 20), D(3, 20)]), 'max');
 assert.strictEqual(turn(501, [D(3, 20), D(1, 20), D(1, 20)]), 'super');
 assert.strictEqual(turn(501, [D(1, 20), D(1, 20), D(1, 5)]), null);
@@ -18,6 +18,17 @@ assert.strictEqual(turn(501, [D(1, 1), D(0, 0), D(1, 5)]), 'schlecht');
 assert.strictEqual(turn(501, [D(0, 0)]), null); assert.strictEqual(turn(501, [D(0, 0)], true), 'miss');
 assert.strictEqual(turn(20, [D(1, 19)]), 'bust'); assert.strictEqual(turn(20, [D(2, 10)]), 'win');
 assert.strictEqual(turn(501, [D(2, 25)]), 'bull');
+assert.strictEqual(turn(501, [D(1, 20), D(1, 5), D(1, 1)]), 'klassiker');
+assert.strictEqual(turn(501, [D(0, 0), D(0, 0), D(0, 0)]), 'nullrunde');
+assert.strictEqual(turn(501, [D(1, 7), D(1, 7), D(1, 7)]), 'drilling');
+assert.strictEqual(turn(300, [D(1, 20), D(1, 20), D(1, 10)], false, { hist: [40], rivals: [280] }), 'fuehrung');
+assert.strictEqual(turn(300, [D(1, 20), D(1, 20), D(1, 10)], false, { hist: [40], rivals: [200] }), null);
+assert.strictEqual(turn(200, [D(1, 20), D(1, 20), D(1, 10)], false, { out: true }), 'finish');
+assert.strictEqual(turn(400, [D(3, 20), D(1, 2), D(1, 1)], false, { hist: [70, 60] }), 'serie');
+assert.strictEqual(turn(400, [D(1, 20), D(1, 19), D(1, 10)], false, { hist: [9] }), 'comeback');
+assert.strictEqual(turn(32, [D(1, 16)], false, { dbl: true, rnd: () => 0 }), 'doppel');
+assert.strictEqual(turn(501, [D(1, 20), D(1, 8), D(1, 5)], false, { rnd: () => 0 }), 'mittel');
+for (const k in X.TALK.all) assert(X.TALK.fav[k] && X.mood(k).r, k);
 // Die App darf sich beim Ansagen nicht selbst korrigieren; jeder Kommentar muss vollständig gefüllt sein
 for (const g of [X.TALK.all, X.TALK.fav]) for (const k in g) for (const t of g[k]) assert.strictEqual(X.parseCorrection(t), null, t);
 let last = null;

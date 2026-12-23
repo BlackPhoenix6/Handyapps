@@ -6,7 +6,7 @@
 
   // ---------- Zustand ----------
   var stream = null, vw = 0, vh = 0, DW = 640, DH = 360, K = 1;
-  var hi = document.createElement('canvas'), hctx = null, HW = 960, HH = 540, Hhi = null, dmask = null, miniBox = null;
+  var hi = document.createElement('canvas'), hctx = null, HW = 0, HH = 0, roi = null, Hhi = null, dmask = null, miniBox = null;
   var small = document.createElement('canvas'), sctx = null;
   var calPts = [], H = null, Hinv = null, mask = null;
   var phase = 'setup';                     // setup | cal | game
@@ -23,7 +23,7 @@
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
-  var X = window.DartExtras, log = X.createLog(window.indexedDB, 1500, 30), shots = [];
+  var X = window.DartExtras, log = X.createLog(window.indexedDB, 1500, 25, 12), shots = [];
 
   // ---------- Speicher & Spieler ----------
   var mem = {}, ls = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } };
@@ -134,7 +134,7 @@
     if (stream) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Kamera-Zugriff braucht https (oder localhost).');
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } }, audio: false
     });
     var v = $('video');
     v.srcObject = stream;
@@ -146,8 +146,8 @@
     document.documentElement.style.setProperty('--ar', (vw / vh).toFixed(4));
     small.width = DW; small.height = DH;
     sctx = small.getContext('2d', { willReadFrequently: true });
-    // Pfeile werden in höherer Auflösung gesucht als Bewegung
-    HW = Math.min(1280, vw); HH = Math.round(HW * vh / vw); hi.width = HW; hi.height = HH;
+    // Pfeile werden in höherer Auflösung gesucht als Bewegung, aber nur im Ausschnitt mit der Scheibe (setRoi)
+    roi = null;
     hctx = hi.getContext('2d', { willReadFrequently: true });
     track = stream.getVideoTracks()[0];
     zoomCaps = null;
@@ -226,7 +226,7 @@
       var same = autoStable && autoStable.every(function (a, i) { return Math.hypot(a.x - pts[i].x, a.y - pts[i].y) < 5 * K; });
       if (!same) { autoStable = pts; return; }
     }
-    hiN = 0; calPts = sharpen(pts, grabHi()) || pts; autoTry = false; calAuto = true; updateCalUi();
+    calPts = sharpen(pts) || pts; autoTry = false; calAuto = true; updateCalUi();
   }
   setInterval(function () { if (phase === 'cal' && autoTry && calPts.length === 0) runAuto(false); }, 900);
   $('calAuto').onclick = function () { rotSteps = 0; runAuto(true); autoTry = calPts.length === 0; };
@@ -239,9 +239,9 @@
     if (!H) return;
     mask = C.buildMask(H, DW, DH, K, 200); maskN = 0;
     for (var mi = 0; mi < mask.length; mi++) maskN += mask[mi];
-    var kh = vw / HW;
-    Hhi = C.calibrate(calPts.map(function (p) { return { x: p.x / kh, y: p.y / kh }; }));
-    dmask = C.dartMask(Hhi, HW, HH);
+    setRoi(calPts);
+    Hhi = C.calibrate(calPts.map(toHi));
+    dmask = C.dartMask(Hhi, HW, HH, camHi());
     // Ausschnitt für das kleine Kamerabild: die Scheibe mit etwas Rand
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (var i = 0; i < 36; i++) { var b = C.polar(i * 10, 190), q = C.apply(Hinv, b.x, b.y); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
@@ -264,7 +264,7 @@
   }
   $('calReset').onclick = function () { calPts = []; H = null; Hinv = null; calAuto = false; autoTry = false; updateCalUi(); };
   $('calDone').onclick = function () {
-    if (!calAuto) { hiN = 0; calPts = sharpen(calPts, grabHi()) || calPts; }
+    if (!calAuto) calPts = sharpen(calPts) || calPts;
     applyCal();
     align.up = calAuto && rotSteps === 0; refScore();
     try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts, zoom: zoomCaps ? +$('zoom').value : null, score: align.ref, up: calAuto && rotSteps === 0 })); } catch (e) {}
@@ -465,9 +465,9 @@
     if (ev().done) return;
     turn.darts.push(d); render();
     var e = ev();
-    var c = $('talk').checked ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun) : null, basis = e.won ? 'Gewonnen!' : e.bust ? 'Überworfen' : String(d.pts);
+    var c = $('talk').checked ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won ? 'Gewonnen!' : e.bust ? 'Überworfen' : String(d.pts);
     // „Überworfen“ und „Gewonnen“ stecken schon im Kommentar
-    say(!c ? basis : e.won || e.bust ? c.text : basis + '. ' + c.text, listenSoon);
+    say(!c ? [basis] : e.won || e.bust ? [c] : [basis, c], listenSoon);
     if (c) showTalk(c); else hideTalk();
   }
   var talkTimer = null;
@@ -492,8 +492,17 @@
   };
 
   $('btnNext').onclick = function () { nextTurn(); };
+  // Spielstand für die Kommentare: frühere Aufnahmen, Gegner, Finish in Reichweite
+  function talkCtx(e) {
+    var id = players[cur].id, dbl = mustDouble();
+    return {
+      hist: history.filter(function (h) { return h.players[h.cur].id === id; }).map(function (h) { var q = C.evaluateTurn(h.start, h.darts, dbl); return q.bust ? 0 : h.start - q.rem; }),
+      rivals: players.filter(function (p, i) { return i !== cur; }).map(function (p) { return p.rem; }),
+      out: !!SD.checkout(e.rem, 3, dbl), dbl: dbl
+    };
+  }
   function nextTurn(auto) {
-    stopListen(); log.trim();
+    stopListen(); keepGood(); log.trim();
     var e = ev(), was = players[cur], had = turn.darts.length, short = !e.done;
     if (e.won) {
       if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, false)); gameLog.done = true; gameLog.w = players[cur].id; saveGame(); }
@@ -759,7 +768,7 @@
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>';
     }).join('') + '</div>';
     h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
-      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Alles bleibt auf diesem Handy, bis du die Datei selbst weitergibst.</p></div>';
+      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich behält sie auch ein paar Bilder von Würfen, die stimmten. Alles bleibt auf diesem Handy, bis du die Datei selbst weitergibst.</p></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
       (window.DartLegacySeed ? '<div class="row"><button id="legacyBtn" class="ghost">' + ic('up') + 'Daten der alten App übernehmen</button></div>' : '') +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
@@ -1017,23 +1026,22 @@
   // ---------- Fehlerprotokoll ----------
   // Jeder erkannte Wurf bekommt einen Eintrag; bei Korrekturen kommen die Bilder vorher/nachher dazu.
   function logId() { return Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
-  function shotPts() { var kh = vw / HW; return calPts.map(function (p) { return { x: p.x / kh, y: p.y / kh }; }); }
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, thr: thr, angle: Math.round(C.viewAngle(Hhi, HW, HH)), size: [HW, HH] };
+      lean: r.lean || null, thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
-    shots.push({ e: e, cur: curImg, ref: refImg, pts: shotPts() }); if (shots.length > 4) shots.shift();
+    shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) }); if (shots.length > 4) shots.shift();
     log.put(e);
   }
   // Nur der Ausschnitt mit der Scheibe, damit möglichst wenig vom Raum im Bild ist
   function cropShot(s) {
-    var m = C.dartMask(C.calibrate(s.pts), HW, HH), x0 = HW, y0 = HH, x1 = 0, y1 = 0, x, y;
-    for (y = 0; y < HH; y++) for (x = 0; x < HW; x++) if (m[y * HW + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    var W = s.w, Hs = s.h, m = C.dartMask(C.calibrate(s.pts), W, Hs, s.cam), x0 = W, y0 = Hs, x1 = 0, y1 = 0, x, y;
+    for (y = 0; y < Hs; y++) for (x = 0; x < W; x++) if (m[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 <= x0 || y1 <= y0) return null;
     var c = document.createElement('canvas'), g = c.getContext('2d'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
-    function jpg(a) { g.putImageData(new ImageData(new Uint8ClampedArray(a), HW, HH), -x0, -y0); return c.toDataURL('image/jpeg', 0.92); }
-    return { ref: jpg(s.ref), cur: jpg(s.cur), pts: s.pts.map(function (p) { return { x: +(p.x - x0).toFixed(2), y: +(p.y - y0).toFixed(2) }; }) };
+    function jpg(a) { g.putImageData(new ImageData(new Uint8ClampedArray(a), W, Hs), -x0, -y0); return c.toDataURL('image/jpeg', 0.88); }
+    return { ref: jpg(s.ref), cur: jpg(s.cur), cam: { cx: s.cam.cx - x0, cy: s.cam.cy - y0, w: s.cam.w }, pts: s.pts.map(function (p) { return { x: +(p.x - x0).toFixed(2), y: +(p.y - y0).toFixed(2) }; }) };
   }
   function shotOf(id) { return shots.filter(function (s) { return s.e.id === id; })[0]; }
   function saveFix(s, d, by, heard) {
@@ -1041,13 +1049,18 @@
     if (!s.e.img && s.e.fix.to !== s.e.found) { try { s.e.img = cropShot(s) || undefined; } catch (err) {} }
     log.put(s.e);
   }
+  // Zum Vergleich auch Bilder von einem unkorrigierten Wurf je Runde behalten
+  function keepGood() {
+    var s = shots.filter(function (q) { return q.e.kind === 'dart' && !q.e.fix && !q.e.img && turn.darts.some(function (d) { return d.lid === q.e.id; }); })[0];
+    if (s) setTimeout(function () { try { s.e.img = cropShot(s) || undefined; } catch (err) {} log.put(s.e); }, 1200);
+  }
   function logFix(old, d, by) { var s = old && old.lid && shotOf(old.lid); if (s) saveFix(s, d, by, heardNow); }
   // Wurf von Hand nachgetragen, obwohl die Kamera läuft: Sie hat ihn übersehen oder war unsicher
   function logMissed(d) {
     if (!stream || !dmask || !det.baseline || align.lost) return;
     var s = shots[shots.length - 1];
     if (!s || s.e.kind !== 'unsure' || s.e.fix) {
-      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, nr: turn.darts.length + 1, thr: thr, angle: Math.round(C.viewAngle(Hhi, HW, HH)), size: [HW, HH] }, cur: grabHi(), ref: det.baseline, pts: shotPts() };
+      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, nr: turn.darts.length + 1, thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
       shots.push(s); if (shots.length > 4) shots.shift();
     }
     d.lid = s.e.id; saveFix(s, d, 'Nachgetragen');
@@ -1106,11 +1119,33 @@
   }
 
   // ---------- Ansage ----------
-  function say(t, then) {
-    if (!soundOn || !('speechSynthesis' in window)) { if (then) then(); return; }
+  // Deutsche Stimmen des Geräts. Ohne eigene Wahl zuerst die, die als natürlicher gelten (online / neural)
+  var voices = [];
+  function loadVoices() {
+    if (!('speechSynthesis' in window)) return;
+    function rank(v) { return (/natural|neural|premium|enhanced|erweitert/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1); }
+    voices = (speechSynthesis.getVoices() || []).filter(function (v) { return /^de/i.test(v.lang); }).sort(function (a, b) { return rank(b) - rank(a); });
+    var box = $('voicePick'), want = ls.getItem('dart.sayVoice') || '';
+    box.innerHTML = '<option value="">Automatisch</option>' + voices.map(function (v) { return '<option value="' + esc(v.voiceURI) + '">' + esc(v.name) + (v.localService ? '' : ' (online)') + '</option>'; }).join('');
+    box.value = voices.some(function (v) { return v.voiceURI === want; }) ? want : '';
+  }
+  loadVoices();
+  if ('speechSynthesis' in window && speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', loadVoices);
+  $('voicePick').onchange = function () { ls.setItem('dart.sayVoice', this.value); };
+  $('voiceTry').onclick = function () { say(['60', { text: 'Triple! Einmal mit Sahne, bitte.', mood: X.mood('triple') }, { text: '26. Der Klassiker, den keiner bestellt hat.', mood: X.mood('klassiker') }], null, true); };
+  // parts: Text oder Liste aus Texten und Kommentaren {text, mood}. then läuft nach dem letzten Teil
+  function say(parts, then, force) {
+    if (!(soundOn || force) || !('speechSynthesis' in window)) { if (then) then(); return; }
     try {
       speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; if (then) u.onend = then; say.u = u; speechSynthesis.speak(u);   // Verweis halten, sonst kommt onend manchmal nicht
+      var want = $('voicePick').value, v = voices.filter(function (q) { return q.voiceURI === want; })[0] || voices[0];
+      say.u = [].concat(parts).map(function (p, i, l) {   // Verweise halten, sonst kommt onend manchmal nicht
+        var u = new SpeechSynthesisUtterance(p.text || p); u.lang = 'de-DE'; if (v) u.voice = v;
+        if (p.mood) { u.rate = p.mood.r; u.pitch = p.mood.p; }
+        if (then && i === l.length - 1) u.onend = then;
+        return u;
+      });
+      say.u.forEach(function (u) { speechSynthesis.speak(u); });
     } catch (e) {}
   }
   $('btnSound').onclick = function () { soundOn = !soundOn; this.classList.toggle('muted', !soundOn); this.setAttribute('aria-pressed', soundOn ? 'true' : 'false'); };
@@ -1118,7 +1153,28 @@
   // ---------- Erkennung ----------
   // Bei ruhigem Bild mehrere Kamerabilder mitteln, das drückt das Rauschen bei wenig Licht
   var hiN = 0;
-  function addHi() { if (hiN >= 4) return; hiN++; hctx.globalAlpha = 1 / hiN; hctx.drawImage($('video'), 0, 0, HW, HH); hctx.globalAlpha = 1; }
+  function addHi() { if (hiN >= 4) return; hiN++; hctx.globalAlpha = 1 / hiN; hctx.drawImage($('video'), roi.x, roi.y, roi.w, roi.h, 0, 0, HW, HH); hctx.globalAlpha = 1; }
+  function toHi(p) { return { x: (p.x - roi.x) * HW / roi.w, y: (p.y - roi.y) * HW / roi.w }; }
+  function fromHi(p) { return { x: p.x * roi.w / HW + roi.x, y: p.y * roi.w / HW + roi.y }; }
+  function camHi() { var c = toHi({ x: vw / 2, y: vh / 2 }); return { cx: c.x, cy: c.y, w: vw * HW / roi.w }; }
+  // Ausschnitt festlegen: Scheibe plus der Raum davor, in dem Pfeile stehen können. Kleine Korrekturen am Raster lassen ihn unverändert.
+  function setRoi(pts) {
+    var Hr = C.calibrate(pts), inv = Hr && C.invert(Hr), pose = inv && C.poseOf(inv, vw, vh); if (!inv) return;
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (var a = 0; a < 360; a += 15) for (var z = 0; z <= 150; z += 75) {
+      var b = C.polar(a, z ? 185 : 200), q = z && pose ? pose(b.x, b.y, z) : C.apply(inv, b.x, b.y);
+      x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+    }
+    x0 = Math.max(0, x0 - 12); y0 = Math.max(0, y0 - 12); x1 = Math.min(vw, x1 + 12); y1 = Math.min(vh, y1 + 12);
+    if (!(x1 - x0 > 50 && y1 - y0 > 50)) { x0 = y0 = 0; x1 = vw; y1 = vh; }
+    if (roi && Math.max(Math.abs(x0 - roi.x), Math.abs(y0 - roi.y), Math.abs(x1 - roi.x - roi.w), Math.abs(y1 - roi.y - roi.h)) < 0.03 * vw) return;
+    var k = Math.min(1, 1000 / Math.max(x1 - x0, y1 - y0));
+    HW = Math.round((x1 - x0) * k); HH = Math.round((y1 - y0) * k);
+    roi = { x: Math.round(x0), y: Math.round(y0), w: HW / k, h: HH / k };
+    hi.width = HW; hi.height = HH; hiN = 0;
+    // Bilder mit anderem Ausschnitt lassen sich nicht mehr vergleichen
+    det.baseline = null; det.empty = null; det.rebase = true;
+  }
   function grabHi() { if (!hiN) addHi(); return hctx.getImageData(0, 0, HW, HH).data; }
   function grab() {
     sctx.drawImage($('video'), 0, 0, DW, DH);
@@ -1128,8 +1184,9 @@
   }
   // Punkte an den Ringkanten im hochaufgelösten Bild ausrichten; null, wenn das nicht sicher klappt
   function sharpen(pts, data) {
-    var kh = vw / HW, f = C.fineBoard(data, HW, HH, pts.map(function (p) { return { x: p.x / kh, y: p.y / kh }; }));
-    return f.ok ? f.points.map(function (p) { return { x: p.x * kh, y: p.y * kh }; }) : null;
+    if (!data) { setRoi(pts); if (!roi) return null; hiN = 0; data = grabHi(); }
+    var f = C.fineBoard(data, HW, HH, pts.map(toHi));
+    return f.ok ? f.points.map(fromHi) : null;
   }
   // ----- Kamera bewegt? -----
   function ptsDet() { return calPts.map(function (p) { return { x: p.x / K, y: p.y / K }; }); }
@@ -1224,15 +1281,15 @@
     var before = det.baseline;
     det.baseline = now2; det.still = frame; det.handN = 0; det.onBoard = true; det.full = left || det.full;
     if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. Wurf bitte über „Wurf“ eintragen.'); return; }
-    var kh = vw / HW, vx = r.tip.x * kh, vy = r.tip.y * kh, d = dartAt(C.apply(H, vx, vy));
+    var tipV = fromHi(r.tip), vx = tipV.x, vy = tipV.y, d = dartAt(C.apply(H, vx, vy));
     lastTip = { x: vx, y: vy, label: d.label };
     logShot(d, r, now2, before);
     hideAlt(); addDart(d); drawOverlay();
-    if (r.alt && r.margin < 0.5) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
+    if (r.alt && r.margin < 1) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
     setStatus('Falsch? Oben auf den Wurf tippen.');
   }
   function dartAt(b) { var d = C.scoreAt(b.x, b.y); d.x = Math.round(b.x); d.y = Math.round(b.y); return d; }
-  function find(a, b, quick) { return C.findDart(a, b, dmask, HW, HH, { thr: thr, H: Hhi, quick: !!quick }); }
+  function find(a, b, quick) { return C.findDart(a, b, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), quick: !!quick }); }
   function handSeen() { return det.handN >= 4; }
   function autoNext() { return $('autoNext').checked; }
   try { $('autoNext').checked = localStorage.getItem('dart.auto') !== '0'; } catch (e) {}
