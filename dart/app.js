@@ -563,7 +563,7 @@
   }
   function turnCall() { var t = players[cur].name + ' ist dran!'; return { text: t, clip: ownVoice([t], players[cur].name) }; }
   function nextTurn(auto) {
-    stopListen(); keepGood(); log.trim();
+    stopListen(); keepGood(); log.trim(); shareSoon();
     var e = ev(), was = players[cur], had = turn.darts.length, short = !e.done;
     if (e.won && afterLeg(was).all) {
       saveGame();
@@ -816,7 +816,7 @@
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
     }).join('') + '</div>';
     h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
-      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich behält sie auch ein paar Bilder von Würfen, die stimmten. Alles bleibt auf diesem Handy, bis du die Datei selbst weitergibst.</p></div>';
+      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich behält sie auch ein paar Bilder von Würfen, die stimmten. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
     if (cloud.on) h += sec('Online-Speicher') + '<div class="panel" data-cloud></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
@@ -1038,7 +1038,7 @@
     }
     if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
     else if (id === 'logSave') log.all().then(function (l) { saveJson({ v: 1, ua: navigator.userAgent, log: l }, 'darts-protokoll-'); });
-    else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo); } }
+    else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(shareNow); } }
     else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
     else if (id === 'importBtn') { $('importFile').click(); }
     else if (id === 'renameBtn') {
@@ -1103,14 +1103,52 @@
     return '<p>Angemeldet als <b class="mail">' + esc(cloud.user.email || 'Google-Konto') + '</b></p>' + line +
       '<div class="row"><button class="ghost" data-cl="sync">' + ic('up') + 'Jetzt abgleichen</button><button class="ghost" data-cl="out">Abmelden</button></div>' +
       '<div class="row"><button class="ghost danger" data-cl="wipe">' + ic('trash') + 'Online-Daten löschen</button></div>' +
-      '<p class="hint">Gespeichert werden Spielernamen, Würfe und Ergebnisse, bei Google Firebase. Kamerabilder und das Protokoll bleiben auf dem Gerät.</p>';
+      '<p class="hint">Gespeichert werden Spielernamen, Würfe und Ergebnisse, bei Google Firebase. Kamerabilder und das Protokoll bleiben auf dem Gerät, außer du teilst das Protokoll unter „Erkennung prüfen“.</p>';
   }
   function renderCloud() {
     if (!cloud.on) return;
     var h = $('cloudHome'), p = document.querySelector('[data-cloud]');
     h.classList.remove('hidden'); h.innerHTML = '<h2>Online-Speicher</h2>' + cloudHtml(true);
     if (p) p.innerHTML = cloudHtml(false);
+    renderShare();
   }
+  // ----- Protokoll online teilen -----
+  var share = { busy: null, err: '', timer: null, again: false };
+  function renderShare() {
+    var p = document.querySelector('[data-logshare]'); if (!p) return;
+    var s = cloud.user && cloud.share.state(); if (s && s.uid !== cloud.user.uid) s = null;
+    p.innerHTML = '<h3>Protokoll online teilen</h3>' + (!cloud.user ? '<p class="hint">Dafür musst du unten beim Online-Speicher angemeldet sein.</p>'
+      : !s ? '<p class="hint">Lädt das Protokoll mit den Bildern der Scheibe und erkannten Sprachbefehlen hoch und hält es aktuell. Lesen kann es jeder, der den Code hat.</p><div class="row"><button class="ghost" data-ls="on">' + ic('up') + 'Teilen einschalten</button></div>'
+      : '<p class="hint">Code zum Weitergeben:</p><p><b class="mail" id="shareCode">' + s.code + '</b></p><div class="row"><button class="ghost" data-ls="copy">Code kopieren</button><button class="ghost" data-ls="now"' + (share.busy ? ' disabled' : '') + '>' + ic('up') + 'Jetzt hochladen</button></div>' +
+        '<div class="row"><button class="ghost danger" data-ls="off">' + ic('trash') + 'Teilen beenden und online löschen</button></div>' +
+        '<p class="hint" role="status">' + (share.busy ? 'Wird hochgeladen…' : s.at ? 'Hochgeladen: ' + dLong(s.at) + '. Neues folgt automatisch.' : 'Noch nicht hochgeladen.') + '</p>') +
+      (share.err ? '<p class="err" role="alert">' + esc(share.err) + '</p>' : '');
+  }
+  function shareNow() {
+    clearTimeout(share.timer); share.timer = null;
+    if (!cloud.user || !cloud.share.state()) return Promise.resolve();
+    if (share.busy) { share.again = true; return share.busy; }
+    share.err = '';
+    share.busy = cloud.share.run(cloud.user.uid, { ua: navigator.userAgent }).catch(function (er) { share.err = DartCloud.errorText(er); }).then(function () {
+      share.busy = null; renderShare(); if (share.again) { share.again = false; if (!share.err) return shareNow(); }
+    });
+    renderShare(); return share.busy;
+  }
+  function shareSoon() { if (cloud.user && cloud.share.state() && !share.timer) share.timer = setTimeout(shareNow, 20000); }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-ls]'); if (!b) return;
+    var a = b.getAttribute('data-ls');
+    if (a === 'on') { cloud.share.start(cloud.user.uid); shareNow(); }
+    else if (a === 'now') shareNow();
+    else if (a === 'copy') {
+      var t = $('shareCode'), sel = function () { getSelection().selectAllChildren(t); b.textContent = 'Markiert, jetzt kopieren'; };
+      if (navigator.clipboard) navigator.clipboard.writeText(t.textContent).then(function () { b.textContent = 'Kopiert'; }, sel); else sel();
+    }
+    else if (a === 'off' && confirm('Teilen beenden und das Protokoll online löschen? Auf diesem Gerät bleibt es erhalten.')) {
+      clearTimeout(share.timer); share.timer = null; share.again = false; share.err = '';
+      Promise.resolve(share.busy).then(function () { return cloud.share.stop(); }).catch(function (er) { share.err = DartCloud.errorText(er); }).then(renderShare);
+    }
+  });
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-cl]'); if (!b) return;
     var a = b.getAttribute('data-cl');
@@ -1119,10 +1157,11 @@
     else if (a === 'sync') cloudSync(true);
     else if (a === 'out') cloudSync(false).then(function () {
       if (cloud.state === 'err' && !confirm('Die letzten Änderungen sind noch nicht online. Trotzdem abmelden? Auf diesem Gerät bleiben sie gespeichert.')) return;
+      if (cloud.share.state()) return cloud.share.stop().then(function () { return cloud.fb.signOut(); });
       return cloud.fb.signOut();
-    });
+    }).catch(function (er) { cloud.err = DartCloud.errorText(er); renderCloud(); });
     else if (a === 'wipe' && confirm('Alle Spieler und Spiele aus deinem Online-Speicher löschen und abmelden? Auf diesem Gerät bleiben sie erhalten.')) {
-      Promise.resolve(cloud.busy).then(function () { return cloud.fb.wipe(); }).then(function () { cloud.sync.reset(); return cloud.fb.signOut(); })
+      Promise.resolve(cloud.busy).then(function () { return cloud.share.state() ? cloud.share.stop() : null; }).then(function () { return cloud.fb.wipe(); }).then(function () { cloud.sync.reset(); return cloud.fb.signOut(); })
         .catch(function (er) { cloud.state = 'err'; cloud.err = DartCloud.errorText(er); renderCloud(); });
     }
   });
@@ -1132,12 +1171,12 @@
     var s = document.createElement('script'); s.src = 'vendor/firebase.js';
     s.onerror = function () { cloud.err = 'Der Online-Speicher ist gerade nicht erreichbar. Das Handy speichert weiter.'; renderCloud(); };
     s.onload = function () {
-      cloud.fb = window.DartFirebase(window.DartFirebaseConfig); cloud.sync = DartCloud.createSync(ls, cloud.fb);
+      cloud.fb = window.DartFirebase(window.DartFirebaseConfig); cloud.sync = DartCloud.createSync(ls, cloud.fb); cloud.share = DartCloud.createLogShare(ls, cloud.fb, function () { return log.all(); });
       cloud.fb.onUser(function (u) {
         var st = cloud.sync.state();
         cloud.ready = true;
         if (u && st && st.uid !== u.uid && !confirm('Auf diesem Gerät liegen Statistiken aus einem anderen Konto. Auch in ' + (u.email || 'dieses Konto') + ' übernehmen?')) { cloud.user = null; cloud.fb.signOut(); return; }
-        cloud.user = u; cloud.state = ''; renderCloud(); if (u) cloudSync(true);
+        cloud.user = u; cloud.state = ''; renderCloud(); if (u) { cloudSync(true); shareSoon(); }
       });
     };
     document.head.appendChild(s);
@@ -1169,7 +1208,7 @@
   function saveFix(s, d, by, heard) {
     s.e.fix = { to: d ? d.label : null, by: by, ts: Date.now() }; if (heard) s.e.fix.heard = heard;
     if (!s.e.img && s.e.fix.to !== s.e.found) { try { s.e.img = cropShot(s) || undefined; } catch (err) {} }
-    log.put(s.e);
+    log.put(s.e); shareSoon();
   }
   // Zum Vergleich auch Bilder von einem unkorrigierten Wurf je Runde behalten
   function keepGood() {

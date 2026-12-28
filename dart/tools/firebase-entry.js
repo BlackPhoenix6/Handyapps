@@ -3,7 +3,7 @@
 //   NODE_PATH=node_modules npx esbuild <repo>/dart/tools/firebase-entry.js --bundle --minify --format=iife --target=es2020 --outfile=<repo>/dart/vendor/firebase.js
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signInWithCredential, onAuthStateChanged, signOut } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, collection, doc, query, where, orderBy, getDocs, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore/lite';
+import { getFirestore, connectFirestoreEmulator, collection, doc, query, where, orderBy, getDocs, setDoc, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore/lite';
 
 window.DartFirebase = function (config) {
   const app = initializeApp(config), auth = getAuth(app), db = getFirestore(app);
@@ -24,6 +24,13 @@ window.DartFirebase = function (config) {
       const b = writeBatch(db), c = items();
       rows.forEach(r => b.set(doc(c, enc(r.k)), { j: r.j, del: r.del, u: serverTimestamp() }));
       await b.commit();
+    },
+    // Geteiltes Fehlerprotokoll unter einem zufälligen Code
+    async logPut(code, k, j) { await setDoc(doc(db, 'protokolle', code, 'e', k), { j, o: auth.currentUser.uid, u: serverTimestamp() }); },
+    async logDel(code, keys) {
+      const c = collection(db, 'protokolle', code, 'e');
+      if (!keys) keys = (await getDocs(c)).docs.map(d => d.id);
+      for (let i = 0; i < keys.length; i += 400) { const b = writeBatch(db); keys.slice(i, i + 400).forEach(k => b.delete(doc(c, k))); await b.commit(); }
     },
     async wipe() {
       const s = await getDocs(items());

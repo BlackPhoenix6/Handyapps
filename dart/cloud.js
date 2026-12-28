@@ -161,7 +161,45 @@
     return 'Der Abgleich hat nicht geklappt' + (c ? ' (' + c + ')' : '') + '. Das Handy speichert weiter.';
   }
 
-  var api = { createSync: createSync, errorText: errorText, hash: hash };
+  // ---------- Fehlerprotokoll teilen ----------
+  // Lädt das Protokoll unter einem zufälligen Code hoch: Messwerte in Blöcken (m0, m1 …), jeden Fall mit Bildern einzeln (i_…).
+  // Übertragen wird nur, was sich geändert hat.
+  function createLogShare(ls, fb, readAll) {
+    var KEY = 'dart.logShare';
+    function state() { try { return JSON.parse(ls.getItem(KEY)); } catch (e) { return null; } }
+    function save(s) { ls.setItem(KEY, JSON.stringify(s)); }
+    function newCode() { var a = new Uint8Array(16); globalThis.crypto.getRandomValues(a); return Array.from(a).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+    function sum(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return t.length + '.' + h; }
+    return {
+      state: state,
+      start: function (uid) { var s = state(); if (!s || s.uid !== uid) { s = { code: newCode(), uid: uid, sent: {}, at: 0 }; save(s); } return s; },
+      stop: async function () { var s = state(); if (s) { await fb.logDel(s.code, null); ls.removeItem(KEY); } },
+      run: async function (uid, info) {
+        var s = state(); if (!s || s.uid !== uid) return null;
+        var l = await readAll(), want = {}, part = [], size = 0, n = 0, k;
+        function flush() { want['m' + n++] = JSON.stringify({ info: info, log: part }); part = []; size = 0; }
+        l.forEach(function (e) {
+          var j = JSON.stringify(e);
+          if (e.img && j.length < 890000) { want['i_' + e.id] = j; return; }
+          if (e.img) { e = Object.assign({}, e); delete e.img; j = JSON.stringify(e); }
+          if (size + j.length > 600000) flush();
+          part.push(e); size += j.length;
+        });
+        flush();
+        for (k in want) {
+          var c = sum(want[k]); if (s.sent[k] === c) continue;
+          await fb.logPut(s.code, k, want[k]);
+          if (!state()) return null;   // inzwischen ausgeschaltet
+          s.sent[k] = c; save(s);
+        }
+        var gone = Object.keys(s.sent).filter(function (q) { return !(q in want); });
+        if (gone.length) { await fb.logDel(s.code, gone); gone.forEach(function (q) { delete s.sent[q]; }); }
+        s.at = Date.now(); save(s); return s;
+      }
+    };
+  }
+
+  var api = { createSync: createSync, createLogShare: createLogShare, errorText: errorText, hash: hash };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCloud = api;
 })(typeof self !== 'undefined' ? self : this);

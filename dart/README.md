@@ -1,6 +1,6 @@
 # Darts-Scoring mit dem Handy
 
-Läuft komplett im Handybrowser (nichts wird hochgeladen, kein Konto, kostenlos).
+Läuft komplett im Handybrowser (ohne Konto nutzbar, kostenlos, hochgeladen wird nur, was du selbst einschaltest).
 Die Kamera erkennt, wo ein Pfeil steckt, und rechnet die Punkte aus (X01, Double-Out optional).
 
 ## Benutzen (Kurzfassung)
@@ -64,6 +64,9 @@ Einzelne Würfe gibt es aus der alten App nicht. Verlauf, Treffer, Heatmap, Trip
 
 ## Wann wird gespeichert?
 Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browsers. Wurde ein Spiel ohne Sieger beendet, steht es unter „Statistik → Mehr“ als „offen“, dort lässt sich der Sieger nachtragen. Kann die App nicht speichern, zeigt sie im Spiel eine Warnung.
+
+## Protokoll online teilen
+Unter Statistik → Mehr → „Erkennung prüfen“ lässt sich das Fehlerprotokoll freiwillig teilen (Anmeldung nötig). Die App lädt es unter einem Zufallscode in die Sammlung `protokolle` hoch und hält es aktuell. Wer den Code kennt, kann es lesen, ändern kann es nur das eigene Konto. „Teilen beenden“ löscht es online. Abholen: `node tools/fetch-log.js <Code> <Zieldatei.json>`.
 
 ## Online-Speicher (Firebase)
 Mit einer Google-Anmeldung gleicht die App Spieler, Spiele und alte Summen mit dem eigenen Konto ab. Der Browser speichert immer zuerst, deshalb läuft alles auch ohne Netz. Abgeglichen wird beim Öffnen, etwa 10 Sekunden nach einer Änderung, beim Wechsel in eine andere App und nach jedem Spiel. Kamerabilder und Protokoll bleiben auf dem Gerät.

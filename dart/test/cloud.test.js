@@ -60,3 +60,19 @@ const id = (dv, n) => dv.st.players().find(p => p.name === n).id, names = dv => 
   assert(/kein Netz/.test(C.errorText({ code: 'unknown', message: 'Failed to fetch' })) && /Anmeldung/.test(C.errorText({ code: 'auth/internal-error' })));
   console.log('Abgleich-Tests bestanden');
 })().catch(e => { console.error(e); process.exit(1); });
+
+// Fehlerprotokoll teilen: nur Änderungen übertragen, Verschwundenes löschen, Ausschalten räumt auf
+(async () => {
+  const A = require('assert'), m = {}, ls = { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; } };
+  const on = {}; let puts = 0, l = [{ id: 'a', ts: 1 }, { id: 'b', ts: 2, img: { ref: 'x' } }];
+  const s = require('../cloud.js').createLogShare(ls, { logPut: async (c, k, j) => { puts++; on[k] = j; }, logDel: async (c, ks) => { (ks || Object.keys(on)).forEach(k => delete on[k]); } }, async () => l);
+  A.strictEqual(await s.run('u1', {}), null, 'ohne Einschalten nichts hochladen');
+  const code = s.start('u1').code; A(/^[0-9a-f]{32}$/.test(code)); A.strictEqual(s.start('u1').code, code);
+  await s.run('u1', {}); A.deepStrictEqual(Object.keys(on).sort(), ['i_b', 'm0']); A.strictEqual(puts, 2);
+  await s.run('u1', {}); A.strictEqual(puts, 2, 'nichts doppelt');
+  A.strictEqual(await s.run('u2', {}), null, 'anderes Konto'); A.notStrictEqual(JSON.stringify(s.state()).indexOf(code), -1);
+  l = [{ id: 'a', ts: 1 }, { id: 'c', ts: 3, img: { ref: 'y'.repeat(900000) } }];
+  await s.run('u1', {}); A.deepStrictEqual(Object.keys(on), ['m0']); A(on.m0.length < 2000 && /"c"/.test(on.m0), 'zu großes Bild weglassen');
+  await s.stop(); A.deepStrictEqual(on, {}); A.strictEqual(s.state(), null);
+  console.log('Protokoll teilen: Tests bestanden');
+})().catch(e => { console.error(e); process.exit(1); });
