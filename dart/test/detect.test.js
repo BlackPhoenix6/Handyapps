@@ -122,3 +122,22 @@ console.log('Spitze auf 6 mm genau: neu', okNew + '/' + all, 'alt', okOld + '/' 
 // Schräge Kameras müssen tragen, frontal verdeckt der Flight oft die Spitze (die App weist darauf hin)
 assert(okNew >= (only === '3' ? 0.3 : 0.55) * all, 'zu viele falsche Spitzen');
 assert(falseNew === 0, 'Schatten als Pfeil erkannt');
+
+// Anderes Licht ist keine Hand: halber Schatten und warme Lampe von der Seite, leer und mit Pfeil; eine echte Hand bleibt eine
+if (only == null) {
+  seed = 77;
+  const cam = camera(35, 0, 900, 1000), HH = C.calibrate(C.calTargets().map(p => cam(p.x, p.y, 0))), dm = C.dartMask(HH, W, H), L = { light: [.5, .4] };
+  const lit = (img, f) => { const o = new Uint8ClampedArray(img); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const g = f(x / W, y / H), p = 4 * (y * W + x); for (let c = 0; c < 3; c++) o[p + c] *= g[c]; } return o; };
+  const ramp = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  const lights = { Schatten: (x, y) => { const t = ramp((x + .2 * y - .5) / .14); return [1 - .68 * t, 1 - .62 * t, 1 - .5 * t]; }, Lampe: (x, y) => { const t = 1 - ramp((Math.hypot(x - .3, y - .3) - .1) / .5); return [1 + .7 * t, 1 + .45 * t, 1 + .1 * t]; } };
+  const empty = render(cam, [], L), d = makeDart(-90, 40), one = render(cam, [d], L);
+  for (const k in lights) {
+    const q0 = C.findDart(lit(empty, lights[k]), empty, dm, W, H, { H: HH }), q1 = C.findDart(lit(one, lights[k]), empty, dm, W, H, { H: HH });
+    assert(q0.status === 'none' || q0.status === 'shadow', k + ' ohne Pfeil: ' + q0.status);
+    assert.strictEqual(q1.status, 'dart', k + ' mit Pfeil');
+  }
+  const hand = new Uint8ClampedArray(empty);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot((x - W / 2) / 75, (y - H / 2) / 65) < 1 || y > H / 2 && Math.abs(x - W / 2) < 38) { const p = 4 * (y * W + x), l = .8 + .2 * Math.sin(x / 30); hand[p] = 190 * l; hand[p + 1] = 135 * l; hand[p + 2] = 105 * l; }
+  assert.strictEqual(C.findDart(hand, empty, dm, W, H, { H: HH }).status, 'hand');
+  console.log('Licht und Hand unterschieden');
+}

@@ -39,6 +39,7 @@ assert.strictEqual(sa.highTurn, 180);
 assert.strictEqual(sa.highFinish, 21);
 assert.strictEqual(sa.bestLeg, 0);               // kurze Startzahlen unter 301 zählen nicht als bestes Leg
 assert.strictEqual(S.computeStats([Object.assign({}, g1, { start: 301 })], a.id).bestLeg, 5);   // 3 + 2 Darts
+assert.strictEqual(S.computeStats([g1], a.id, true).bestLeg, 5);   // nach Startzahl gefiltert zählt auch 101
 // Angefangene Spiele und Übungsspiele
 {
   const m = {}, q = S.createStore({ getItem: k => k in m ? m[k] : null, setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; } }), x = q.addPlayer('X'), y = q.addPlayer('Y');

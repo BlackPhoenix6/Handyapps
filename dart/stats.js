@@ -134,7 +134,7 @@
   }
 
   // ---------- Kennzahlen ----------
-  function computeStats(games, pid) {
+  function computeStats(games, pid, short) {
     var s = {
       games: 0, wins: 0, winPct: 0, darts: 0, points: 0, avg3: 0, first9: 0,
       highTurn: 0, c180: 0, c140: 0, c100: 0, c60: 0, highFinish: 0, avgFinish: 0, bestLeg: 0,
@@ -189,7 +189,7 @@
       if (g.done && g.w === pid && turnWins(g, last)) {
         finishes.push(last.s);
         if (last.s > s.highFinish) s.highFinish = last.s;
-        if (gd < bestLeg && g.start >= 301) bestLeg = gd;
+        if (gd < bestLeg && (short || g.start >= 301)) bestLeg = gd;
       }
       if (g.done) { s.form.push(g.w === pid); }
       if (gd) s.trend.push({ ts: g.ts, avg: gp / gd * 3, a: s.dblAttempts - da0, h: s.dblHits - dh0, win: !!(g.done && g.w === pid) });

@@ -68,6 +68,12 @@ Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browse
 ## Custom und Übungsspiele
 Neben 301, 501 und 701 öffnet „Custom“ weitere Startzahlen, ein Feld für eine eigene Zahl und Übungsspiele: Bob’s 27, Doppel-Runde, Finish-Leiter, 121 Checkout, Rund um die Uhr, Shanghai, Halbieren, High Score und Cricket. Die Regeln stehen in `modes.js`. Ergebnisse von Übungsspielen erscheinen in der Statistik getrennt und ändern den Schnitt nicht. Als bestes Leg zählen nur Spiele ab 301.
 
+## Licht und Hände
+Ändert sich auf einem Teil der Scheibe das Licht, passt die App das Vergleichsbild Fläche für Fläche an. Eine Hand erkennt sie daran, dass Drähte und Felder darunter verschwinden. Bleibt etwas länger als vier Sekunden ganz ruhig, geht es mit einem neuen Vergleichsbild weiter.
+
+## Statistik nach Spielmodus
+Über „Spielmodus“ zeigt die Statistik nur eine Startzahl oder ein Übungsspiel. Die Summen aus der alten App stecken nur in „Alle“, weil sie keinem Modus zugeordnet sind.
+
 ## Weiterspielen
 Jeder Wurf sichert den ganzen Spielstand auf dem Gerät. Angefangene Spiele stehen nach „Ende“, Neuladen oder Schließen auf dem Startbildschirm unter „Weiterspielen“, höchstens acht. Sie werden nicht online abgeglichen.
 

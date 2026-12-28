@@ -349,8 +349,61 @@
   }
 
   // Neuen Pfeil in RGBA-Bildern finden. Schatten (alle Farben gleich stark abgedunkelt) zählen nicht.
+  // Vergleichsbild Fläche für Fläche an das jetzige Licht anpassen. covered = Anteil der Flächen, deren Muster nicht mehr zu sehen ist
+  function relight(cur, ref, mask, w, h, pxmm) {
+    var B = Math.max(12, Math.round(30 * pxmm)), W = Math.ceil(w / B), Hh = Math.ceil(h / B), g = [], bad = 0, all = 0, x, y, c, i, j, k;
+    for (y = 0; y < Hh; y++) for (x = 0; x < W; x++) {
+      var q = [[], [], []], a = [], b = [];
+      for (j = y * B + 2; j < Math.min(h - 2, (y + 1) * B); j += 2) for (i = x * B + 2; i < Math.min(w - 2, (x + 1) * B); i += 2) {
+        k = j * w + i; if (!mask[k]) continue;
+        var ca = 0, rb = 0;
+        for (c = 0; c < 3; c++) {
+          var u = 4 * k + c, v = u, cu = (cur[u] + cur[u + 4] + cur[u + 4 * w] + cur[u + 4 * w + 4]) / 4, rv = (ref[v] + ref[v + 4] + ref[v + 4 * w] + ref[v + 4 * w + 4]) / 4;
+          ca += cu; rb += rv; q[c].push((cu + 4) / (rv + 4));
+        }
+        a.push(ca); b.push(rb);
+      }
+      if (a.length < 25) { g.push(null); continue; }
+      var ma = 0, mb = 0, sa = 0, sb = 0, sab = 0, n = a.length;
+      for (i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n;
+      for (i = 0; i < n; i++) { sa += (a[i] - ma) * (a[i] - ma); sb += (b[i] - mb) * (b[i] - mb); sab += (a[i] - ma) * (b[i] - mb); }
+      if (sb / n > 150) { all++; if (sab < 0.45 * Math.sqrt(sa * sb)) bad++; }
+      g.push(q.map(median));
+    }
+    // Median mit den Nachbarn: ein Pfeil in einer Fläche verfälscht sie nicht
+    var sm = g.map(function (t, o) {
+      return [0, 1, 2].map(function (c) {
+        var l = [], ox = o % W, oy = (o / W) | 0;
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var X = ox + dx, Y = oy + dy; if (X >= 0 && Y >= 0 && X < W && Y < Hh && g[Y * W + X]) l.push(g[Y * W + X][c]); }
+        return l.length ? median(l) : 1;
+      });
+    });
+    var out = new Uint8ClampedArray(ref.length);
+    for (y = 0; y < h; y++) {
+      var fy = Math.max(0, Math.min(Hh - 1, (y + 0.5) / B - 0.5)), y0 = fy | 0, y1 = Math.min(Hh - 1, y0 + 1), ty = fy - y0;
+      for (x = 0; x < w; x++) {
+        var fx = Math.max(0, Math.min(W - 1, (x + 0.5) / B - 0.5)), x0 = fx | 0, x1 = Math.min(W - 1, x0 + 1), tx = fx - x0, p = 4 * (y * w + x);
+        for (c = 0; c < 3; c++) out[p + c] = ref[p + c] * ((sm[y0 * W + x0][c] * (1 - tx) + sm[y0 * W + x1][c] * tx) * (1 - ty) + (sm[y1 * W + x0][c] * (1 - tx) + sm[y1 * W + x1][c] * tx) * ty);
+        out[p + 3] = 255;
+      }
+    }
+    return { ref: out, covered: all ? bad / all : 1 };
+  }
+
   // opts: thr, H (Bild -> mm). Rückgabe: {status:'none'|'shadow'|'hand'|'unsure'|'dart', tip}
+  // Erst normal suchen. Ohne klaren Fund: Hand oder nur anderes Licht? Unter einer Hand verschwinden Drähte und Felder, bei anderem Licht bleiben sie sichtbar
   function findDart(cur, ref, mask, w, h, opts) {
+    var r = searchDart(cur, ref, mask, w, h, opts);
+    if (r.status === 'dart' || r.status === 'changed' || r.status !== 'hand' && r.status !== 'unsure' && !r.wide) return r;
+    var o = opts || {}, b2i = o.H ? invert(o.H) : null, c0 = b2i && apply(b2i, 0, 0), e0 = b2i && apply(b2i, 50, 0), px = b2i ? Math.hypot(e0.x - c0.x, e0.y - c0.y) / 50 : w / 700;
+    var lit = relight(cur, ref, mask, w, h, px);
+    r.covered = lit.covered;
+    if (r.status === 'unsure' && lit.covered > 0.12) { r.status = 'hand'; return r; }   // verdeckt mehr als jeder Pfeil
+    if (lit.covered > 0.06 || r.status !== 'hand' && !r.wide) return r;
+    var q = searchDart(cur, lit.ref, mask, w, h, opts); q.light = true; q.covered = lit.covered;
+    return q;
+  }
+  function searchDart(cur, ref, mask, w, h, opts) {
     var o = opts || {}, thr = o.thr || 35, n = w * h, i, c, k;
     var b2i = o.H ? invert(o.H) : null, pose = b2i ? poseOf(b2i, w, h, o.cam) : null;
     var c0 = b2i ? apply(b2i, 0, 0) : null, e0 = b2i ? apply(b2i, 50, 0) : null, e1 = b2i ? apply(b2i, 0, 50) : null;
@@ -362,11 +415,11 @@
       for (hr = 0; hr < 3; hr++) for (hc = 0; hc < 3; hc++) H2.push(o.H[3 * hr] * S2[hc] + o.H[3 * hr + 1] * S2[3 + hc] + o.H[3 * hr + 2] * S2[6 + hc]);
       var o2 = {}, cm = o.cam || { cx: w / 2, cy: h / 2, w: w }; Object.keys(o).forEach(function (key) { o2[key] = o[key]; });
       o2.H = H2; o2.cam = { cx: (cm.cx - 0.5) / 2, cy: (cm.cy - 0.5) / 2, w: cm.w / 2 }; o2.minScore = -1e9; delete o2.probe; delete o2.weights;
-      var half = findDart(halve(cur, w, h), halve(ref, w, h), hm, hw, hh, o2);
+      var half = searchDart(halve(cur, w, h), halve(ref, w, h), hm, hw, hh, o2);
       if (!half.cands) return half;
       o2 = {}; Object.keys(o).forEach(function (key) { o2[key] = o[key]; }); o2.seeds = half.cands;
-      var fine = findDart(cur, ref, mask, w, h, o2);
-      fine.area = half.area;
+      var fine = searchDart(cur, ref, mask, w, h, o2);
+      fine.area = half.area; fine.wide = half.wide;
       return fine;
     }
 
@@ -403,8 +456,9 @@
       if (shade) { cls[i] = shade; soft++; } else { cls[i] = 1; strong++; }
     }
     var minA = Math.max(10, 45 * pxmm * pxmm);
-    if (strong > (o.multi ? 0.25 : 0.09) * cnt) return { status: 'hand', strong: strong, soft: soft };
-    if (strong < minA) return { status: soft > 3 * minA ? 'shadow' : 'none', strong: strong, soft: soft };
+    if (strong > (o.multi ? 0.25 : 0.09) * cnt) return { status: 'hand', strong: strong, soft: soft, wide: true };
+    var wide = soft > 0.03 * cnt;   // auf einer großen Fläche anderes Licht
+    if (strong < minA) return { status: soft > 3 * minA ? 'shadow' : 'none', strong: strong, soft: soft, wide: wide };
 
     // Einzelne Sprenkel (Rauschen, Schattenränder) entfernen, dann muss genug übrig bleiben
     var clean = new Uint8Array(n), kept = 0, pos = [];
@@ -419,7 +473,7 @@
       if (!mask[i]) clean[i] = 4;
       else if (!clean[i]) { var jr = 4 * Math.max(0, Math.min(n - 1, i + so)); if (Math.max(ref[jr] * gain[0], ref[jr + 1] * gain[1], ref[jr + 2] * gain[2]) < 75) clean[i] = 3; }
     }
-    var out = { strong: strong, soft: soft, area: kept };
+    var out = { strong: strong, soft: soft, area: kept, wide: wide };
     if (kept < minA) { out.status = soft > 3 * minA ? 'shadow' : 'none'; return out; }
     // großer Schatten auf der Scheibe und nur ein paar Sprenkel: kein Pfeil
     if (soft > 0.04 * cnt && kept < 0.0045 * cnt) { out.status = 'shadow'; return out; }
