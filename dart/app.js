@@ -10,10 +10,10 @@
   var small = document.createElement('canvas'), sctx = null;
   var calPts = [], H = null, Hinv = null, mask = null;
   var phase = 'setup';                     // setup | cal | game
-  var cfg = { start: 501, dbl: true, so: [] };
+  var cfg = { start: 501, dbl: true, so: [], legs: 1, sets: 1 }, match = null;
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
-  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0 }, maskN = 1, tileB = 8;
+  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false }, rings = null, bare = null, maskN = 1, tileB = 8;
   function clearTurnState() { det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; }
   var cs0 = getComputedStyle(document.documentElement);
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
@@ -101,6 +101,24 @@
     $('startScore').value = b.getAttribute('data-v');
     [].forEach.call($('startSeg').children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
   };
+  // Gewinnlegs und Gewinnsätze
+  function renderMatch() {
+    ['legs', 'sets'].forEach(function (k) {
+      $(k + 'Val').textContent = cfg[k];
+      $(k + 'Minus').disabled = cfg[k] <= 1; $(k + 'Plus').disabled = cfg[k] >= 9;
+    });
+    $('matchHint').textContent = cfg.sets > 1
+      ? 'Einen Satz gewinnt, wer zuerst ' + legsText(cfg.legs) + ' hat. Das Spiel gewinnt, wer zuerst ' + setsText(cfg.sets) + ' hat.'
+      : cfg.legs > 1 ? 'Wer zuerst ' + legsText(cfg.legs) + ' hat, gewinnt.' : 'Ein einzelnes Leg.';
+  }
+  function legsText(n) { return n + (n === 1 ? ' Leg' : ' Legs'); }
+  function setsText(n) { return n + (n === 1 ? ' Satz' : ' Sätze'); }
+  ['legs', 'sets'].forEach(function (k) {
+    cfg[k] = Math.max(1, Math.min(9, parseInt(ls.getItem('dart.' + k), 10) || 1));
+    function step(n) { return function () { cfg[k] = Math.max(1, Math.min(9, cfg[k] + n)); try { ls.setItem('dart.' + k, String(cfg[k])); } catch (e) {} renderMatch(); }; }
+    $(k + 'Minus').onclick = step(-1); $(k + 'Plus').onclick = step(1);
+  });
+  renderMatch();
   function needPlayers() {
     if (!selected.length) {
       $('camError').textContent = 'Bitte mindestens einen Spieler auswählen oder hinzufügen.';
@@ -271,7 +289,8 @@
   $('calReset').onclick = function () { calPts = []; H = null; Hinv = null; calAuto = false; autoTry = false; updateCalUi(); };
   $('calDone').onclick = function () {
     if (!calAuto) calPts = sharpen(calPts) || calPts;
-    applyCal();
+    applyCal(); rings = null;
+    if (H && roi && $('video').readyState > 1) { hiN = 0; keepBare(grabHi()); }
     align.up = calAuto && rotSteps === 0; refScore();
     try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts, zoom: zoomCaps ? +$('zoom').value : null, score: align.ref, up: calAuto && rotSteps === 0 })); } catch (e) {}
     startGame();
@@ -347,16 +366,36 @@
     var all = store.players();
     cfg.so = cfg.dbl ? all.filter(function (p) { return p.so && selected.indexOf(p.id) >= 0; }).map(function (p) { return p.id; }) : [];
     players = selected.map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; })
-      .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, fun: !!pp.fun, rem: cfg.start, darts: 0, pts: 0 }; });
+      .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, fun: !!pp.fun, rem: cfg.start, darts: 0, pts: 0, l: 0, s: 0 }; });
     if (!players.length) { show('setup'); return; }
-    gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, so: cfg.so, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
+    match = { id: store.newGameId(), legs: cfg.legs, sets: cfg.sets, set: 1, leg: 1 };
+    newLog();
     align.bad = 0; align.lost = false; align.next = 0; align.img = null; clearWarn();
-    cur = 0; history = []; lastTip = null; lastBig = { id: null, val: null }; lastDarts = 0;
+    cur = 0; history = []; lastTip = null; lastBig = { id: null, val: null }; lastDarts = 0; det.want = 0; det.scan = false;
     turn = { start: cfg.start, darts: [] };
     det.rebase = true; det.prev = null; det.changed = false; det.turnStart = true; clearTurnState(); hideAlt();
     show('game'); render();
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
     say([{ text: 'Das Spiel startet!', clip: ['Das Spiel startet!'] }, turnCall()]);
+  }
+  function multi() { return !!match && match.legs * match.sets > 1; }
+  // Jedes Leg wird wie ein eigenes Spiel gespeichert, damit Schnitt, First 9 und bestes Leg stimmen
+  function newLog() {
+    gameLog = { id: store.newGameId(), ts: Date.now(), start: cfg.start, dbl: cfg.dbl, so: cfg.so, pl: players.map(function (p) { return p.id; }), turns: [], done: false, w: null };
+    if (multi()) gameLog.m = { id: match.id, legs: match.legs, sets: match.sets, set: match.set, leg: match.leg };
+  }
+  // Was bedeutet ein gewonnenes Leg für den Spieler? Satz- und Spielstand danach
+  function afterLeg(p) {
+    var l = p.l + 1, set = l >= match.legs, s = p.s + (set ? 1 : 0);
+    return { l: l, s: s, set: set, all: set && s >= match.sets };
+  }
+  function nextLeg() {
+    var p = players[cur], a = afterLeg(p), n = players.length;
+    if (a.set) { p.s = a.s; players.forEach(function (q) { q.l = 0; }); match = Object.assign({}, match, { set: match.set + 1, leg: 1 }); }
+    else { p.l = a.l; match = Object.assign({}, match, { leg: match.leg + 1 }); }
+    players.forEach(function (q) { q.rem = cfg.start; q.last = null; });
+    cur = (match.set - 1 + match.leg - 1) % n;   // Anwurf wechselt mit jedem Leg und jedem Satz
+    newLog();
   }
   function turnRecord(p, t, bust) {
     return { p: p.id, s: t.start, d: t.darts.map(function (d) { return [d.m, d.n, d.x == null ? null : d.x, d.y == null ? null : d.y]; }), b: bust ? 1 : 0 };
@@ -372,10 +411,10 @@
   }
   $('btnNew').onclick = function () {
     if (phase === 'game') {
-      if (!ev().won && !confirm('Spiel abbrechen? Bisherige Würfe bleiben in der Statistik.')) return;
+      if (!(ev().won && afterLeg(players[cur]).all) && !confirm('Spiel abbrechen? Bisherige Würfe bleiben in der Statistik.')) return;
       saveGame(); gameLog = null; cloudSync(true);
     }
-    stopListen(); hideTalk(); show('setup');
+    det.want = 0; det.scan = false; stopListen(); hideTalk(); show('setup');
   };
 
   function mustDouble() { return SD.needsDouble(cfg, players[cur] && players[cur].id); }
@@ -399,10 +438,10 @@
     var e = ev(), p = players[cur], prev = lastBig;
     var sub = e.done ? (e.won ? 'Gewonnen' : stream && $('autoNext').checked ? 'Pfeile ziehen' : 'Pfeile ziehen, dann „Weiter“') : 'Wurf ' + (turn.darts.length + 1) + ' von 3';
     var co = !e.done && !e.bust ? SD.checkout(e.rem, 3 - turn.darts.length, mustDouble()) : null;
-    $('board').innerHTML = '<div class="score" role="table" aria-label="Spielstand"><div class="srow shead" role="row"><span role="columnheader">Name</span><span role="columnheader">Punkte</span><span role="columnheader">Rest</span></div>' +
+    $('board').innerHTML = '<div class="score" role="table" aria-label="Spielstand"><div class="srow shead" role="row"><span role="columnheader">' + (multi() ? (match.sets > 1 ? 'Satz ' + match.set + ', ' : '') + 'Leg ' + match.leg : 'Name') + '</span><span role="columnheader">Punkte</span><span role="columnheader">Rest</span></div>' +
       players.map(function (pl, i) {
         var on = i === cur, pts = on ? (e.bust ? 'Bust' : turn.darts.length ? turn.start - e.rem : '–') : pl.last == null ? '–' : pl.last;
-        return '<div class="srow' + (on ? ' on' : '') + '" role="row"' + (on ? ' aria-current="true"' : '') + '><span class="sname" role="cell"><b>' + esc(pl.name) + '</b><small>' + (on ? sub : 'Ø ' + avgOf(pl)) + (cfg.so.indexOf(pl.id) >= 0 && !(on && e.done) ? ', Single-Out' : '') + '</small></span>' +
+        return '<div class="srow' + (on ? ' on' : '') + '" role="row"' + (on ? ' aria-current="true"' : '') + '><span class="sname" role="cell"><b>' + esc(pl.name) + '</b><small>' + (on ? sub : 'Ø ' + avgOf(pl)) + (cfg.so.indexOf(pl.id) >= 0 && !(on && e.done) ? ', Single-Out' : '') + '</small>' + (multi() ? '<small class="legs">' + (match.sets > 1 ? '<b>' + pl.s + '</b> ' + (pl.s === 1 ? 'Satz' : 'Sätze') + ', ' : '') + '<b>' + pl.l + '</b> ' + (pl.l === 1 ? 'Leg' : 'Legs') + '</small>' : '') + '</span>' +
           '<span class="spts' + (on && e.bust ? ' bust' : '') + '" role="cell">' + pts + '</span><span class="srest" role="cell"' + (on ? ' id="bigRem"' : '') + '>' + (on ? e.rem : pl.rem) + '</span>' + (on && co ? '<span class="fin" role="cell">Finish ' + co.join(' ') + '</span>' : '') + '</div>';
       }).join('') + '</div>';
     var onRow = $('board').querySelector('.srow.on');
@@ -422,14 +461,15 @@
     $('miniHit').innerHTML = ld ? '<b>' + ld.label + '</b> ' + ld.pts + ' Punkte' : '<span>' + esc(p.name) + ' wirft</span>';
     drawMini();
     $('chips').innerHTML = chips;
-    var m = $('turnMsg');
+    var m = $('turnMsg'), win = e.won ? afterLeg(p) : null;
     m.className = 'turnmsg hidden';
     if (e.done) {
-      if (e.won) { m.classList.remove('hidden'); m.classList.add('win'); m.textContent = p.name + ' gewinnt. Finish mit ' + turn.start + ' Punkten.'; }
+      if (e.won) { m.classList.remove('hidden'); m.classList.add('win'); m.textContent = p.name + ' gewinnt' + (!multi() ? '' : win.all ? ' das Spiel' : win.set ? ' den Satz' : ' das Leg') + '. Finish mit ' + turn.start + ' Punkten.'; }
       else if (e.bust) { m.classList.remove('hidden'); m.classList.add('bust'); m.textContent = 'Überworfen: Diese Runde zählt nicht, der Rest bleibt bei ' + turn.start + '.'; }
     }
-    $('nextLabel').textContent = e.won ? 'Neues Spiel' : 'Weiter';
+    $('nextLabel').textContent = !win ? 'Weiter' : win.all ? 'Neues Spiel' : win.set ? 'Nächster Satz' : 'Nächstes Leg';
     $('btnAdd').disabled = e.done;
+    $('btnScan').disabled = e.done || !!det.want || det.scan;
     saveGame();
   }
   $('chips').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('slot')) { e.preventDefault(); e.target.click(); } });
@@ -446,7 +486,7 @@
   // Knappe Entscheidung: zweitwahrscheinlichstes Feld mit einem Tipp übernehmen
   function hideAlt() { $('miniAlt').classList.add('hidden'); note(''); }
   function showAlt(d, i) {
-    var b = $('miniAlt'); b.textContent = 'Unsicher. War es ' + d.label + '?'; b.classList.remove('hidden');
+    var b = $('miniAlt'); b.textContent = (i < turn.darts.length - 1 ? turn.darts[i].label + ' unsicher' : 'Unsicher') + '. War es ' + d.label + '?'; b.classList.remove('hidden');
     b.onclick = function () { if (turn.darts[i]) { fixDart(i, d, 'Vorschlag'); say(String(d.pts)); } };
   }
 
@@ -454,7 +494,7 @@
   function fixDart(i, d, by) {
     var old = turn.darts[i]; if (!old) return;
     logFix(old, d, by);
-    if (d) { if (old.lid) d.lid = old.lid; turn.darts[i] = d; } else turn.darts.splice(i, 1);
+    if (d) { if (old.lid) d.lid = old.lid; if (old.pos) d.pos = old.pos; turn.darts[i] = d; } else turn.darts.splice(i, 1);
     hideAlt(); hideTalk(); lastTip = null; render(); drawOverlay();
   }
 
@@ -472,14 +512,18 @@
     });
   }
 
-  function addDart(d) {
+  // before: Punkte weiterer Würfe, die gerade zugleich dazukamen (Rescan)
+  function addDart(d, before) {
     if (ev().done) return;
     turn.darts.push(d); render();
     var e = ev();
-    var c = $('talk').checked ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won || e.bust ? { text: e.won ? 'Gewonnen!' : 'Überworfen!', clip: [e.won ? 'Gewonnen!' : 'Überworfen!'] } : String(d.pts);
+    var legOnly = e.won && !afterLeg(players[cur]).all;
+    var c = $('talk').checked && !legOnly ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won || e.bust ? { text: e.won ? 'Gewonnen!' : 'Überworfen!', clip: [e.won ? 'Gewonnen!' : 'Überworfen!'] } : String(d.pts);
+    if (legOnly) basis = { text: (afterLeg(players[cur]).set ? 'Satz' : 'Leg') + ' für ' + players[cur].name + '!' };
+    before = (before || []).map(String);
     if (c) c.clip = ownVoice(c.clip, players[cur].name);
     // „Überworfen“ und „Gewonnen“ stecken schon im Kommentar
-    say(!c ? [basis] : e.won || e.bust ? [c] : [basis, c], listenSoon);
+    say(before.concat(!c ? [basis] : e.won || e.bust ? [c] : [basis, c]), listenSoon);
     if (c) showTalk(c); else hideTalk();
   }
   var talkTimer = null;
@@ -492,12 +536,14 @@
   $('btnAdd').onclick = function () { openPad('Wurf eintragen', function (d) { if (d) { hideAlt(); lastTip = null; logMissed(d); addDart(d); drawOverlay(); } }, true); };
 
   $('btnUndo').onclick = function () {
+    det.want = 0; det.scan = false;
     stopListen(); hideTalk();
     if (turn.darts.length) { logFix(turn.darts[turn.darts.length - 1], null, 'Zurück'); turn.darts.pop(); }
     else if (history.length) {
       var h = history.pop();
       players = h.players; cur = h.cur; turn = { start: h.start, darts: h.darts.slice() };   // ganze Runde zurückholen, erst der nächste Tipp nimmt einen Wurf weg
       det.rebase = true; det.turnStart = false; clearTurnState();
+      gameLog = h.log; match = h.match;
       if (gameLog) gameLog.turns.length = h.tl;
     }
     hideAlt(); lastTip = null; render(); drawOverlay();
@@ -508,7 +554,7 @@
   function talkCtx(e) {
     var id = players[cur].id, dbl = mustDouble();
     return {
-      hist: history.filter(function (h) { return h.players[h.cur].id === id; }).map(function (h) { var q = C.evaluateTurn(h.start, h.darts, dbl); return q.bust ? 0 : h.start - q.rem; }),
+      hist: history.filter(function (h) { return h.log === gameLog && h.players[h.cur].id === id; }).map(function (h) { var q = C.evaluateTurn(h.start, h.darts, dbl); return q.bust ? 0 : h.start - q.rem; }),
       rivals: players.filter(function (p, i) { return i !== cur; }).map(function (p) { return p.rem; }),
       out: !!SD.checkout(e.rem, 3, dbl), dbl: dbl, can: hasClips
     };
@@ -517,22 +563,23 @@
   function nextTurn(auto) {
     stopListen(); keepGood(); log.trim();
     var e = ev(), was = players[cur], had = turn.darts.length, short = !e.done;
-    if (e.won) {
+    if (e.won && afterLeg(was).all) {
       saveGame();
       var wid = players[cur].id; gameLog = null; cloudSync(true);
       show('setup'); openStats(wid); return;
     }
     // auch eine unvollständige Runde (z. B. weniger als 3 Pfeile) lässt sich beenden
-    history.push({ players: JSON.parse(JSON.stringify(players)), cur: cur, start: turn.start, darts: turn.darts.slice(), tl: gameLog ? gameLog.turns.length : 0 });
-    if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, e.bust)); }
+    history.push({ players: JSON.parse(JSON.stringify(players)), cur: cur, start: turn.start, darts: turn.darts.slice(), tl: gameLog ? gameLog.turns.length : 0, log: gameLog, match: match });
+    if (e.won) saveGame();
+    else if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, e.bust)); }
     var p = players[cur];
     p.rem = e.rem; p.darts += turn.darts.length; p.pts += e.bust ? 0 : turn.start - e.rem; p.last = e.bust ? 0 : turn.start - e.rem;
-    cur = (cur + 1) % players.length;
+    if (e.won) { nextLeg(); cloudSync(true); } else cur = (cur + 1) % players.length;
     turn = { start: players[cur].rem, darts: [] };
-    lastTip = null; det.rebase = true; det.changed = false;
+    lastTip = null; det.rebase = true; det.changed = false; det.want = 0; det.scan = false;
     det.turnStart = true; clearTurnState(); hideAlt();
     render(); drawOverlay();
-    say(turnCall());
+    say(e.won ? [{ text: (match.leg === 1 ? 'Satz ' + match.set : 'Leg ' + match.leg) + '.' }, turnCall()] : turnCall());
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
     if (auto && short) note('Bei ' + was.name + (had === 1 ? ' wurde nur 1 Wurf' : ' wurden nur ' + had + ' Würfe') + ' erkannt. Fehlt einer? „Zurück“ und nachtragen.');
   }
@@ -761,7 +808,7 @@
     if (!mine.length) h += '<div class="panel"><p class="hint">Im gewählten Zeitraum keine Spiele.</p></div>';
     else h += '<div class="panel">' + mine.map(function (g) {
       var q = SD.computeStats([g], statsPid), who = g.pl.map(function (id) { return (g.done && g.w === id ? '✓ ' : '') + esc(names[id] || '?'); }).join(', ');
-      return '<div class="grow"><div class="gi"><b>' + dLong(g.ts) + '</b> <span class="dim">' + g.start + (g.dbl ? ' · Double-Out' : '') + (g.done ? '' : ' · offen') + '</span><div class="dim">' + who + '</div></div>' +
+      return '<div class="grow"><div class="gi"><b>' + dLong(g.ts) + '</b> <span class="dim">' + g.start + (g.dbl ? ' · Double-Out' : '') + (g.m ? ' · ' + (g.m.sets > 1 ? 'Satz ' + g.m.set + ', ' : '') + 'Leg ' + g.m.leg : '') + (g.done ? '' : ' · offen') + '</span><div class="dim">' + who + '</div></div>' +
         '<div class="gavg"><b>' + (q.darts ? fmt(q.avg3) : '–') + '</b><span>Ø</span></div>' +
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>' +
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
@@ -1102,7 +1149,7 @@
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, thr: thr, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      lean: r.lean || null, by: r.by, rings: rings, thr: thr, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
     shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) }); if (shots.length > 4) shots.shift();
     log.put(e);
@@ -1354,6 +1401,8 @@
     if (!det.prev) { det.prev = tl; det.lastMotion = now; det.rebase = true; return; }
     var moving = isMoving(C.tileChange(tl, det.prev, 10), tl.n);
     det.prev = tl;
+    if (det.scan) return;
+    if (det.want && now > det.want) { det.want = 0; render(); setStatus('Das Bild ist zu unruhig. Handy ruhig halten und noch mal tippen.'); }
     if (moving) {
       det.recheck = 0; det.lastMotion = now; det.changed = true; hiN = 0;
       // Eine Hand verdeckt mehrere Bilder lang viel mehr Fläche als ein Pfeil
@@ -1365,12 +1414,14 @@
     var still = now - det.lastMotion;
     det.moveN = 0;
     if (still > 250) addHi();
+    if (det.want) { if (still > 800) rescan(tl); return; }
     if (det.rebase) {
       if (still > 900) {
         det.baseline = grabHi(); det.still = tl; det.rebase = false;
         var fine = sharpen(calPts, det.baseline);
         if (fine && maxMove(fine, calPts) > 0.4) { calPts = fine; applyCal(); saveCal(); drawOverlay(); } det.changed = false; det.handN = 0;
-        if (det.turnStart) { det.empty = det.baseline; det.turnStart = false; }
+        rings = C.ringFit(det.baseline, HW, HH, Hhi) || rings;
+        if (det.turnStart) { det.empty = det.baseline; det.turnStart = false; keepBare(det.empty); }
         setStatus('Bereit – wirf!');
       } else setStatus('Warte auf ruhiges Bild…');
       return;
@@ -1393,7 +1444,7 @@
       if (left === Infinity) { setStatus('Hand an der Scheibe'); return; }
       if (det.onBoard && autoNext()) {
         var cleared = left !== null ? left < 0.12 * det.full : done && find(now2, det.baseline, true).status === 'changed';
-        if (cleared && ev().won) { setStatus('Gewonnen!'); return; }
+        if (cleared && ev().won && afterLeg(players[cur]).all) { setStatus('Gewonnen!'); return; }
         if (cleared) { nextTurn(true); return; }
       }
       // Pfeile gezogen, die noch aus der Runde davor steckten: leere Scheibe neu merken
@@ -1408,16 +1459,86 @@
     if (r.status === 'none') { setStatus('Bereit – wirf!'); return; }
     var before = det.baseline;
     det.baseline = now2; det.still = tl; det.handN = 0; det.onBoard = true; det.full = left || det.full;
-    if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. Wurf bitte über „Wurf“ eintragen.'); return; }
-    var tipV = fromHi(r.tip), vx = tipV.x, vy = tipV.y, d = dartAt(C.apply(H, vx, vy));
+    if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. „Rescan“ tippen oder den Wurf eintragen.'); return; }
+    var tipV = fromHi(r.tip), vx = tipV.x, vy = tipV.y, d = seen(r);
     lastTip = { x: vx, y: vy, label: d.label };
     logShot(d, r, now2, before);
     hideAlt(); addDart(d); drawOverlay();
     if (r.alt && r.margin < 1) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
     setStatus('Falsch? Oben auf den Wurf tippen.');
   }
-  function dartAt(b) { var d = C.scoreAt(b.x, b.y); d.x = Math.round(b.x); d.y = Math.round(b.y); return d; }
-  function find(a, b, quick) { return C.findDart(a, b, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), quick: !!quick }); }
+  function dartAt(b) { b = C.fixRing(rings, b); var d = C.scoreAt(b.x, b.y); d.x = Math.round(b.x); d.y = Math.round(b.y); return d; }
+  // Wurf aus einem Fund; pos ist die Lage im Bild, damit ein Rescan denselben Pfeil wiedererkennt
+  function seen(r) { var b = C.apply(Hhi, r.tip.x, r.tip.y), d = dartAt(b); if (r.lean) d.pos = { x: b.x, y: b.y, lean: r.lean }; return d; }
+
+  // ----- Rescan: Scheibe noch mal ansehen und fehlende Pfeile nachtragen -----
+  // bare ist das letzte Bild, das sicher die leere Scheibe zeigt. Es gilt über Runden und Spiele hinweg,
+  // denn am Rundenanfang können noch Pfeile stecken.
+  function fitBare() {
+    if (!bare) return null;
+    var pts = calPts.map(toHi);
+    if (bare.w === HW && bare.h === HH && maxMove(pts, bare.pts) < 1.5) return bare.img;
+    return C.warpImage(bare.img, bare.w, bare.h, C.calibrate(bare.pts), HW, HH, Hhi);
+  }
+  function keepBare(img) {
+    var old = fitBare();
+    if (old && C.emptier(old, img, HW, HH, Hhi) > 0) return;   // im neuen Bild stecken noch Pfeile
+    bare = { img: img, w: HW, h: HH, pts: calPts.map(toHi) };
+  }
+  $('btnScan').onclick = function () {
+    if (!stream || ev().done || det.want || det.scan) return;
+    if (align.lost || !dmask) { setStatus('Die Scheibe ist nicht im Bild.'); return; }
+    det.want = performance.now() + 8000; this.disabled = true; hideAlt(); stopListen(); setStatus('Schaue noch mal hin…');
+  };
+  function rescan(tl) {
+    var now = grabHi(), mine = turn, refs = [det.empty, fitBare()].filter(Boolean);
+    det.want = 0;
+    function stop(text) { det.scan = false; render(); setStatus(text); }
+    if (!refs.length) { stop('Die leere Scheibe fehlt zum Vergleich. Pfeile bitte über „Wurf“ eintragen.'); return; }
+    var ref = refs.length > 1 && C.emptier(refs[1], refs[0], HW, HH, Hhi) > 0 ? refs[1] : refs[0];
+    if (C.emptier(now, ref, HW, HH, Hhi) > 0) { stop('In der Scheibe steckt kein Pfeil.'); return; }
+    det.scan = true;
+    var known = turn.darts.filter(function (d) { return d.pos; }), blind = turn.darts.filter(function (d) { return !d.pos; });
+    var room = 3 - known.length, found = [], next = null;
+    function step() {
+      if (turn !== mine || !det.scan || phase !== 'game') return;
+      if (!next) next = C.dartScanner(now, ref, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, known.map(function (d) { return d.pos; }));
+      var f = found.length < room ? next() : null;
+      if (f) { found.push(f); setStatus('Schaue noch mal hin… ' + found.length + ' gefunden'); setTimeout(step, 30); return; }
+      finish();
+    }
+    function finish() {
+      var list = found.map(function (f) { f.r.by = 'Rescan'; return { d: seen(f.r), r: f.r }; });
+      // Von Hand eingetragene Würfe haben keine Lage: dem passenden Fund zuordnen, damit keiner doppelt zählt
+      blind.forEach(function (b) {
+        if (!list.length) return;
+        var c = b.n === 25 ? { x: 0, y: 0 } : C.polar(18 * C.SECTORS.indexOf(b.n), b.m === 3 ? 103 : b.m === 2 ? 166 : 130), bi = 0, bv = 1e9;
+        list.forEach(function (q, i) { var v = q.d.label === b.label ? -1 : b.m ? Math.hypot(q.d.x - c.x, q.d.y - c.y) : Math.abs(190 - Math.hypot(q.d.x, q.d.y)); if (v < bv) { bv = v; bi = i; } });
+        b.pos = list.splice(bi, 1)[0].d.pos;
+      });
+      var lvl = find(now, ref, true);
+      det.scan = false; det.baseline = now; det.empty = ref; det.still = tl; det.rebase = false; det.turnStart = false; det.changed = false; det.handN = 0;
+      if (lvl.status === 'changed') { det.onBoard = true; det.full = lvl.area; }
+      if (!list.length) {
+        if (next.last && next.last.status === 'unsure') { next.last.by = 'Rescan'; logShot(null, next.last, now, ref); }
+        stop(next.last && next.last.status === 'hand' ? 'Etwas verdeckt die Scheibe. Bitte noch mal tippen.' : (turn.darts.length ? 'Kein weiterer' : 'Kein') + ' Pfeil gefunden. Fehlt einer? Über „Wurf“ eintragen.'); return;
+      }
+      var pts = [], shaky = null, n = 0;
+      for (var i = 0; i < list.length && !ev().done; i++) {
+        var q = list[i], end;
+        logShot(q.d, q.r, now, ref);
+        if (q.r.alt && q.r.margin < 1 && (!shaky || q.r.margin < shaky.m)) shaky = { m: q.r.margin, d: dartAt(q.r.alt), i: turn.darts.length };
+        turn.darts.push(q.d); end = ev().done; turn.darts.pop(); n++;
+        if (i === list.length - 1 || end) { var tv = fromHi(q.r.tip); lastTip = { x: tv.x, y: tv.y, label: q.d.label }; addDart(q.d, pts); }
+        else { turn.darts.push(q.d); pts.push(q.d.pts); }
+      }
+      drawOverlay();
+      if (shaky && turn.darts[shaky.i]) showAlt(shaky.d, shaky.i);
+      setStatus((n === 1 ? '1 Pfeil' : n + ' Pfeile') + ' nachgetragen. Falsch? Oben antippen.');
+    }
+    setTimeout(step, 30);
+  }
+  function find(a, b, quick) { return C.findDart(a, b, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings, quick: !!quick }); }
   function handSeen() { return det.handN >= 4; }
   function autoNext() { return $('autoNext').checked; }
   try { $('autoNext').checked = localStorage.getItem('dart.auto') !== '0'; } catch (e) {}

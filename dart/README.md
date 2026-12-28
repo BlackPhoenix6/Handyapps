@@ -80,6 +80,12 @@ Die Werte in `firebase-config.js` sind öffentlich und kein Passwort. Geschützt
 ## Wann ist die App bereit?
 Ein Wurf wird ausgewertet, sobald das Bild kurz ruhig ist. Dafür vergleicht die App gemittelte Kacheln (rund 1500 auf der Scheibe) statt einzelner Bildpunkte. Bildrauschen, Belichtungsautomatik und Streifen flackernder Lampen werden herausgerechnet, dauerndes leichtes Zittern gilt als Grundrauschen. „Bewegung…“ erscheint erst, wenn sich länger als etwa eine halbe Sekunde etwas vor der Scheibe bewegt.
 
+## Rescan
+Fehlt ein Wurf, sieht „Rescan“ im Kamerafenster die Scheibe noch einmal an und trägt die fehlenden Pfeile nach. Das geht auch, wenn schon alle drei stecken und keiner erkannt wurde. Verglichen wird mit dem letzten Bild der leeren Scheibe; schon gezählte Pfeile werden übersprungen. Die Reihenfolge der nachgetragenen Würfe ist nicht bekannt.
+
+## Legs und Sätze
+Auf dem Startbildschirm stellst du Gewinnlegs und Gewinnsätze ein (je 1 bis 9). Der Anwurf wechselt mit jedem Leg und jedem Satz. In der Statistik zählt jedes Leg als ein Spiel.
+
 ## Kamera bewegt?
 Die App vergleicht im Ruhezustand alle paar Sekunden die feine Struktur der Scheibe (Drähte, Zahlen) mit dem Bild vom Spielstart. Helligkeit, Farbstich und Schatten zählen dabei nicht.
 - Leicht verrutscht (etwa 2 bis 12 px): Das Raster wird ohne Meldung mitgeschoben.

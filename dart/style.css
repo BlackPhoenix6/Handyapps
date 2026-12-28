@@ -167,6 +167,16 @@ summary .chev{transition:transform .15s}details[open] summary .chev{transform:ro
 #funList{padding:8px 0 6px}#funList .pchip{min-height:46px}
 #miniAlt{margin-top:6px;min-height:44px;padding:6px 12px;font-size:15px;color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold)}
 .note{margin-top:8px;padding:10px 14px;border-radius:var(--r-md);background:var(--gold-d);color:#f4d98a;font-size:15px;font-weight:600}
+/* Rescan neben dem letzten Treffer */
+.mini-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mini-top .mini-hit{min-width:0;overflow-wrap:anywhere}
+#btnScan{flex:none;width:auto;min-height:56px;padding:6px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:14px}
+.sname small.legs{color:var(--txt);font-size:14px}.sname small.legs b,.srow.on .sname small.legs b{display:inline;font:inherit;font-weight:800;color:var(--gold)}
+.steps{padding:12px 0 4px}
+.stepper{display:grid;grid-template-columns:minmax(0,1fr) 48px 44px 48px;align-items:center;gap:6px;padding:5px 0;font-weight:600}
+.stepper button{min-height:48px;padding:0;font-size:24px}
+.stepper output{text-align:center;font:800 30px/1 var(--display);font-variant-numeric:tabular-nums}
+.steps small{display:block;color:var(--dim);font-size:14px;margin-top:4px}
 /* Video läuft weiter, ist aber nicht zu sehen */
 .ingame:not(.cambig) .cam{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 .ingame.cambig .mini-cam{display:none}

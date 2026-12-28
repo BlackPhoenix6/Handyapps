@@ -46,7 +46,7 @@
 <div id="camwrap" class="camcol hidden">
   <div id="mini" class="mini-cam">
     <button id="miniBtn" aria-label="Kamera groß anzeigen"><canvas id="miniCv" width="320" height="320"></canvas></button>
-    <div class="mini-info"><div id="miniHit" class="mini-hit"></div><div id="miniStatus" class="mini-status"></div><div id="micState" class="mini-status mic hidden">Hört zu: „Falsch, …“</div><button id="miniAlt" class="ghost hidden"></button></div>
+    <div class="mini-info"><div class="mini-top"><div id="miniHit" class="mini-hit"></div><button id="btnScan" class="ghost"><svg class="i"><use href="#i-search"/></svg>Rescan</button></div><div id="miniStatus" class="mini-status"></div><div id="micState" class="mini-status mic hidden">Hört zu: „Falsch, …“</div><button id="miniAlt" class="ghost hidden"></button></div>
   </div>
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
@@ -82,6 +82,11 @@
       <input type="hidden" id="startScore" value="501">
       <div id="startSeg" class="segmented" role="group" aria-label="Startpunkte">
         <button data-v="301" aria-pressed="false">301</button><button data-v="501" class="on" aria-pressed="true">501</button><button data-v="701" aria-pressed="false">701</button>
+      </div>
+      <div class="steps" role="group" aria-label="Legs und Sätze">
+        <div class="stepper"><span>Gewinnlegs</span><button id="legsMinus" type="button" aria-label="Weniger Gewinnlegs">−</button><output id="legsVal">1</output><button id="legsPlus" type="button" aria-label="Mehr Gewinnlegs">+</button></div>
+        <div class="stepper"><span>Gewinnsätze</span><button id="setsMinus" type="button" aria-label="Weniger Gewinnsätze">−</button><output id="setsVal">1</output><button id="setsPlus" type="button" aria-label="Mehr Gewinnsätze">+</button></div>
+        <small id="matchHint" aria-live="polite"></small>
       </div>
       <label class="switch">
         <span>Double-Out<small>Zum Beenden muss ein Doppelfeld getroffen werden</small></span>

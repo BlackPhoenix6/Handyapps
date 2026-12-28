@@ -403,7 +403,7 @@
       if (shade) { cls[i] = shade; soft++; } else { cls[i] = 1; strong++; }
     }
     var minA = Math.max(10, 45 * pxmm * pxmm);
-    if (strong > 0.09 * cnt) return { status: 'hand', strong: strong, soft: soft };
+    if (strong > (o.multi ? 0.25 : 0.09) * cnt) return { status: 'hand', strong: strong, soft: soft };
     if (strong < minA) return { status: soft > 3 * minA ? 'shadow' : 'none', strong: strong, soft: soft };
 
     // Einzelne Sprenkel (Rauschen, Schattenränder) entfernen, dann muss genug übrig bleiben
@@ -443,15 +443,17 @@
     var full = tl.length ? tl[0][2] : 1;
     tl.forEach(function (T) { var wt = Math.min(1, 3 * T[2] / full) / T[3]; SX.push(T[0] / T[2]); SY.push(T[1] / T[2]); SW.push(wt); wsum += wt; });
     // Anteil der veränderten Stellen, die der Pfeil erklärt
+    // (multi: Es stecken womöglich mehrere Pfeile, dann zählt nur die Umgebung dieses Pfeils)
     function covered(p0, dx, dy, L) {
-      var got = 0, ux = dx / L, uy = dy / L, slim = 5 * pxmm, wide = 21 * pxmm;
+      var got = 0, all = 0, ux = dx / L, uy = dy / L, slim = 5 * pxmm, wide = 21 * pxmm, near = 32 * pxmm;
       for (var i2 = 0; i2 < SX.length; i2++) {
         var qx = SX[i2] - p0.x, qy = SY[i2] - p0.y, t = qx * ux + qy * uy, v = Math.abs(qy * ux - qx * uy);
         // Schaft: schmales Band. Flight: Umkreis um das hintere Stück der Achse
         var back = t < 0.76 * L ? 0.76 * L - t : t > L ? t - L : 0;
-        if ((t > -2 && t < L && v < slim) || Math.hypot(back, v) < wide) got += SW[i2];
+        if ((t > -2 && t < L && v < slim) || Math.hypot(back, v) < wide) { got += SW[i2]; all += SW[i2]; }
+        else if (t > -near && t < L + near && v < near) all += SW[i2];
       }
-      return got / wsum;
+      return got / (o.multi ? all || 1 : wsum);
     }
     // Farbabstand zum Vorher-Bild an einer Stelle (0..1), kleine Verschiebungen erlaubt
     var rawC = {};
@@ -569,13 +571,123 @@
     out.cands = top;
     var B = top[0];
     // zweitbeste Lage in einem anderen Feld: kleiner Abstand = unsicher
-    var lab = scoreAt(B[1], B[2]).label;
-    for (k = 1; k < top.length; k++) if (scoreAt(top[k][1], top[k][2]).label !== lab) { out.alt = { x: top[k][1], y: top[k][2] }; out.margin = B[0] - top[k][0]; break; }
+    function field(q3) { var z = fixRing(o.rings, { x: q3[1], y: q3[2] }); return scoreAt(z.x, z.y).label; }
+    var lab = field(B);
+    for (k = 1; k < top.length; k++) if (field(top[k]) !== lab) { out.alt = { x: top[k][1], y: top[k][2] }; out.margin = B[0] - top[k][0]; break; }
     var pt = pose(B[1], B[2], 0), pl = pose(B[1] + B[3] * LEN, B[2] + B[4] * LEN, LEN);
     out.cover = covered(pt, pl.x - pt.x, pl.y - pt.y, Math.hypot(pl.x - pt.x, pl.y - pt.y) || 1);
     out.score = B[0]; out.lean = [B[3], B[4]];
     out.status = B[0] >= (o.minScore || 9.5) ? 'dart' : 'unsure';
     out.tip = pose(B[1], B[2], 0); out.tip.x += sh.x; out.tip.y += sh.y; out.tail = pose(B[1] + B[3] * LEN, B[2] + B[4] * LEN, LEN);
+    return out;
+  }
+
+  // Wo liegen Triple- und Doppelring dieser Scheibe wirklich? Viele Scheiben und Objektive weichen 1 bis 2 mm von
+  // den Normmaßen ab. Misst die farbige Fläche beider Ringe je Viertel. Rückgabe {t, d}: Abweichung in mm als
+  // [Mittel, Anteil nach oben, Anteil nach rechts], oder null, wenn die Messung nicht eindeutig ist.
+  function ringFit(data, w, h, Hm) {
+    var inv = Hm && invert(Hm); if (!inv) return null;
+    function mid(lo, hi, a0) {
+      var v = [], best = 0, r, i, a, b;
+      for (r = lo; r <= hi; r += 0.25) {
+        var s = 0;
+        for (var k = -2; k <= 2; k++) for (var e = -6; e <= 6; e += 2) {
+          var sec = Math.round(a0 / 18) + k, m = polar(sec * 18 + e, r), p = apply(inv, m.x, m.y), x = Math.round(p.x), y = Math.round(p.y);
+          if (x < 0 || y < 0 || x >= w || y >= h) return null;
+          i = 4 * (y * w + x); s += Math.abs(sec % 2) ? Math.max(0, data[i + 1] - data[i]) : Math.max(0, data[i] - 1.9 * data[i + 1]);
+        }
+        v.push(s); if (s > best) { best = s; b = v.length - 1; }
+      }
+      if (best < 35 * 12) return null;
+      for (a = b; a > 0 && v[a] > best / 2; a--);
+      for (; b < v.length - 1 && v[b] > best / 2; b++);
+      var wd = (b - a) / 4;
+      return a > 0 && b < v.length - 1 && wd > 5 && wd < 10.5 ? lo + (a + b) / 8 : null;
+    }
+    function ring(lo, hi, norm) {
+      var q = [0, 90, 180, 270].map(function (a0) { return mid(lo, hi, a0); });
+      if (q.some(function (z) { return z === null || Math.abs(z - norm) > 3.5; })) return null;
+      return [(q[0] + q[1] + q[2] + q[3]) / 4 - norm, (q[0] - q[2]) / 2, (q[1] - q[3]) / 2];
+    }
+    var t = ring(90, 116, 103), d = ring(153, 179, 166);
+    return t && d ? { t: t, d: d } : null;
+  }
+  // Punkt so verschieben, dass die gemessenen Ringe auf den Normmaßen liegen
+  function fixRing(fit, b) {
+    var r = Math.hypot(b.x, b.y); if (!fit || r < R.bullOuter) return { x: b.x, y: b.y };
+    var up = -b.y / r, rt = b.x / r;
+    function off(f) { return f[0] + f[1] * up + f[2] * rt; }
+    var t = off(fit.t), d = off(fit.d), rt3 = 103 + t, rd = 166 + d;
+    var o = r < rt3 ? t * (r - R.bullOuter) / (rt3 - R.bullOuter) : r < rd ? t + (d - t) * (r - rt3) / (rd - rt3) : d;
+    return { x: b.x * (r - o) / r, y: b.y * (r - o) / r };
+  }
+
+  // Welches von zwei Bildern zeigt eher die leere Scheibe? > 0: a, < 0: b, 0: kein nennenswerter Unterschied.
+  // An veränderten Stellen passt die leere Scheibe zur üblichen Farbe des Feldes, ein Pfeil oder Schatten nicht.
+  function emptier(a, b, w, h, Hm) {
+    var bins = [0, 1, 2, 3].map(function () { return []; }), i, n = 0, sum = 0, all = 0;
+    for (var y = 2; y < h - 2; y += 2) for (var x = 2; x < w - 2; x += 2) {
+      var p = apply(Hm, x, y), r = Math.hypot(p.x, p.y); if (r > 167 || r < 30) continue;
+      var an = (Math.atan2(p.x, -p.y) * 180 / Math.PI + 369) % 360, k = Math.floor(an / 18) % 2, s = an % 18;
+      var rg = (r > 101 && r < 105) || r > 164; if (Math.min(s, 18 - s) * Math.PI / 180 * r < 4 || (!rg && (r > 95 && r < 111 || r > 158))) continue;   // Drähte auslassen
+      all++; bins[k + (rg ? 2 : 0)].push(4 * (y * w + x));
+    }
+    function med(img, L, c) { var v = L.map(function (q) { return img[q + c]; }).sort(function (u, z) { return u - z; }); return v[v.length >> 1]; }
+    bins.forEach(function (L) {
+      if (L.length < 20) return;
+      var A = [0, 1, 2].map(function (c) { return med(a, L, c); }), B = [0, 1, 2].map(function (c) { return med(b, L, c); });
+      L.forEach(function (q) {
+        var da = 0, db = 0, df = 0;
+        for (var c = 0; c < 3; c++) { var u = a[q + c] - A[c], z = b[q + c] - B[c]; da = Math.max(da, Math.abs(u)); db = Math.max(db, Math.abs(z)); df = Math.max(df, Math.abs(u - z)); }
+        if (df > 45) { n++; sum += db - da; }
+      });
+    });
+    return n < 0.0015 * all ? 0 : sum / n;
+  }
+
+  // Pfeil mit bekannter Lage {x, y, lean} aus der Suchmaske nehmen, damit der nächste gesucht werden kann
+  function hideDart(mask, w, h, Hm, cam, d) {
+    var pose = poseOf(invert(Hm), w, h, cam); if (!pose || !d.lean) return;
+    var LEN = 146, a = pose(d.x, d.y, 0), b = pose(d.x + d.lean[0] * LEN, d.y + d.lean[1] * LEN, LEN);
+    var q = pose(d.x + 50, d.y, 0), q2 = pose(d.x, d.y + 50, 0), mm = (Math.hypot(q.x - a.x, q.y - a.y) + Math.hypot(q2.x - a.x, q2.y - a.y)) / 100;
+    var dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, R = 27 * mm, slim = 7 * mm;
+    var x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - R)), x1 = Math.min(w - 1, Math.ceil(Math.max(a.x, b.x) + R));
+    var y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - R)), y1 = Math.min(h - 1, Math.ceil(Math.max(a.y, b.y) + R));
+    for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
+      var px = x - a.x, py = y - a.y, t = (px * dx + py * dy) / L, v = Math.abs(py * dx - px * dy) / L;
+      var back = t < 0.72 * L ? 0.72 * L - t : t > L ? t - L : 0;
+      if ((t > -7 * mm && t < L && v < slim) || Math.hypot(back, v) < R) mask[y * w + x] = 0;
+    }
+  }
+
+  // Alle Pfeile finden, die gegenüber der leeren Scheibe dazugekommen sind.
+  // known: schon gezählte Pfeile mit Lage {x, y, lean}, werden übersprungen. Rückgabe: Schrittfunktion,
+  // jeder Aufruf liefert den nächsten Pfeil {x, y, lean, r} oder null. So kann die App zwischendurch zeichnen.
+  function dartScanner(cur, empty, mask, w, h, opts, known) {
+    var m = new Uint8Array(mask), o = {}, first = 0;
+    Object.keys(opts).forEach(function (k) { o[k] = opts[k]; }); o.multi = true;
+    (known || []).forEach(function (d) { hideDart(m, w, h, o.H, o.cam, d); });
+    function next() {
+      var r = findDart(cur, empty, m, w, h, o); next.last = r;
+      if (r.status !== 'dart' || r.area < 0.05 * first) return null;
+      first = Math.max(first, r.area);
+      var b = apply(o.H, r.tip.x, r.tip.y), d = { x: b.x, y: b.y, lean: r.lean, r: r };
+      hideDart(m, w, h, o.H, o.cam, d);
+      return d;
+    }
+    return next;
+  }
+
+  // Bild so umrechnen, als wäre es mit einer anderen Einmessung aufgenommen (Kamera leicht verrutscht)
+  function warpImage(src, sw, sh, Hsrc, w, h, Hdst) {
+    var inv = invert(Hsrc), M = [], r, c, k, out = new Uint8ClampedArray(w * h * 4);
+    for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) { var v = 0; for (k = 0; k < 3; k++) v += inv[3 * r + k] * Hdst[3 * k + c]; M.push(v); }
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var z = M[6] * x + M[7] * y + M[8], X = Math.max(0, Math.min(sw - 1.001, (M[0] * x + M[1] * y + M[2]) / z)), Y = Math.max(0, Math.min(sh - 1.001, (M[3] * x + M[4] * y + M[5]) / z));
+      var ix = X | 0, iy = Y | 0, fx = X - ix, fy = Y - iy, i = 4 * (iy * sw + ix), j = 4 * (y * w + x);
+      for (c = 0; c < 3; c++) out[j + c] = (src[i + c] * (1 - fx) + src[i + 4 + c] * fx) * (1 - fy) + (src[i + 4 * sw + c] * (1 - fx) + src[i + 4 * sw + 4 + c] * fx) * fy;
+      out[j + 3] = 255;
+    }
     return out;
   }
 
@@ -863,7 +975,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
+    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, ringFit: ringFit, fixRing: fixRing, emptier: emptier, dartScanner: dartScanner, warpImage: warpImage, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;
