@@ -30,7 +30,7 @@
   var mem = {}, memStore = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } }, ls = memStore;
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
   var store = DartStats.createStore({ getItem: function (k) { return ls.getItem(k); }, setItem: function (k, v) { ls.setItem(k, v); cloudTouch(); } }), selected = store.selection(), gameLog = null;
-  var statsMode = 'all', statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
+  var statsModes = [], statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
   store.repairWins();
   // Bittet den Browser, die Daten bei Platzmangel nicht von selbst zu löschen
   try { navigator.storage.persist().catch(function () {}); } catch (e) {}
@@ -784,7 +784,6 @@
   var PNAME = { all: 'Alle', '30': 'Letzte 30 Tage', '7': 'Letzte 7 Tage', today: 'Heute' };
   var CH = window.DartCharts;
 
-  $('statsBody').addEventListener('change', function (e) { if (e.target.id === 'statsMode') { statsMode = e.target.value; renderStats(); } });
   function openStats(pid) {
     var list = store.players();
     if (!list.length) { statsPid = null; }
@@ -851,8 +850,11 @@
 
   // ----- Verlauf -----
   // Ein einzelnes Übungsspiel
-  function tabMode(c) {
-    var k = statsMode.slice(1), m = M.MODES[k], l = c.train, v = l.map(function (g) { return g.res[statsPid]; }), un = m.low ? 'Darts' : m.out ? 'höchstes Finish' : 'Punkte';
+  function tabModes(c) {
+    return statsModes.map(function (k) { return (statsModes.length > 1 ? sec(M.MODES[k.slice(1)].name) : '') + tabMode(c, k.slice(1)); }).join('');
+  }
+  function tabMode(c, k) {
+    var m = M.MODES[k], l = c.train.filter(function (g) { return g.mode === k; }), v = l.map(function (g) { return g.res[statsPid]; }), un = m.low ? 'Darts' : m.out ? 'höchstes Finish' : 'Punkte';
     if (!v.length) return emptyHtml(c);
     var duel = l.filter(function (g) { return g.pl.length > 1; }), sum = v.reduce(function (a, b) { return a + b; }, 0);
     var h = '<div class="grid2">' + statCard(Math[m.low ? 'min' : 'max'].apply(null, v), 'Bestwert', un + (m.low ? ', weniger ist besser' : ''), 'wide2') +
@@ -962,7 +964,7 @@
   ];
   function tabCompare(c) {
     var list = c.list, M = METRICS.filter(function (x) { return x.k === cmpMetric; })[0] || METRICS[0], rows = [];
-    var all = list.map(function (p) { return { p: p, m: SD.metrics(SD.computeStats(c.games, p.id), statsPeriod === 'all' && statsMode === 'all' ? store.legacy(p.id) : null) }; });
+    var all = list.map(function (p) { return { p: p, m: SD.metrics(SD.computeStats(c.games, p.id), statsPeriod === 'all' && !statsModes.length ? store.legacy(p.id) : null) }; });
     all.forEach(function (x) { x.v = M.get(x.m); });
     all.sort(function (a, b) { return (b.v == null ? -1e9 : b.v) - (a.v == null ? -1e9 : a.v) || a.p.name.localeCompare(b.p.name); });
     all.forEach(function (x) { rows.push({ name: x.p.name, v: x.v, text: x.v == null ? '' : M.f(x.v), hi: x.p.id === statsPid, tip: (x.v == null ? 'Kein Wert' : M.f(x.v)) + '\n' + x.p.name + ' · ' + M.name }); });
@@ -1019,22 +1021,23 @@
     function modeKey(g) { return g.mode ? 'm' + g.mode : 'x' + g.start; }
     var cnt = {}, stored = store.games().filter(function (g) { return !g.mode || M.MODES[g.mode]; });
     stored.forEach(function (g) { if (g.mode ? g.res && g.res[statsPid] != null : g.turns.some(function (t) { return t.p === statsPid; })) { var k = modeKey(g); cnt[k] = (cnt[k] || 0) + 1; } });
-    if (!cnt[statsMode]) statsMode = 'all';
+    statsModes = statsModes.filter(function (k) { return cnt[k]; });
     var xs = Object.keys(cnt).filter(function (k) { return k[0] === 'x'; }).sort(function (a, b) { return a.slice(1) - b.slice(1); }), ms = Object.keys(M.MODES).filter(function (k) { return cnt['m' + k]; });
-    function opt(k, n) { return '<option value="' + k + '"' + (k === statsMode ? ' selected' : '') + '>' + n + ' (' + cnt[k] + ')</option>'; }
-    var modeSel = xs.length + ms.length ? '<label class="modesel">Spielmodus<select id="statsMode"><option value="all">Alle</option>' +
-      (xs.length ? '<optgroup label="Startzahl">' + xs.map(function (k) { return opt(k, k.slice(1)); }).join('') + '</optgroup>' : '') +
-      (ms.length ? '<optgroup label="Übungsspiele">' + ms.map(function (k) { return opt('m' + k, M.MODES[k].name); }).join('') + '</optgroup>' : '') + '</select></label>' : '';
-    var every = SD.filterGames(stored, statsPeriod).filter(function (g) { return statsMode === 'all' || modeKey(g) === statsMode; }), games = every.filter(function (g) { return !g.mode; }), st = SD.computeStats(games, statsPid, statsMode !== 'all'), pl = list.filter(function (p) { return p.id === statsPid; })[0];
-    var c = { train: every.filter(function (g) { return g.mode && M.MODES[g.mode] && g.res && g.res[statsPid] != null; }), list: list, games: games, st: st, pl: pl, all: SD.merge(st, statsPeriod === 'all' && statsMode === 'all' ? store.legacy(statsPid) : null) };
+    function mchip(k, n) { var on = k ? statsModes.indexOf(k) >= 0 : !statsModes.length; return '<button class="pchip' + (on ? ' on' : '') + '" data-smode="' + k + '" aria-pressed="' + on + '">' + (on ? '<b>' + ic('check') + '</b>' : '') + n + (k ? '<small>' + cnt[k] + '</small>' : '') + '</button>'; }
+    var modeSel = xs.length + ms.length > 1 ? '<div class="modesel"><span id="modeLab">Spielmodus, mehrere möglich</span><div class="plist scroll" id="modeRow" role="group" aria-labelledby="modeLab">' + mchip('', 'Alle') +
+      xs.map(function (k) { return mchip(k, k.slice(1)); }).join('') + ms.map(function (k) { return mchip('m' + k, M.MODES[k].name); }).join('') + '</div></div>' : '';
+    var every = SD.filterGames(stored, statsPeriod).filter(function (g) { return !statsModes.length || statsModes.indexOf(modeKey(g)) >= 0; }), games = every.filter(function (g) { return !g.mode; }), st = SD.computeStats(games, statsPid, statsModes.length > 0 && statsModes.every(function (k) { return k[0] === 'm' || +k.slice(1) < 301; })), pl = list.filter(function (p) { return p.id === statsPid; })[0];
+    var c = { train: every.filter(function (g) { return g.mode && M.MODES[g.mode] && g.res && g.res[statsPid] != null; }), list: list, games: games, st: st, pl: pl, all: SD.merge(st, statsPeriod === 'all' && !statsModes.length ? store.legacy(statsPid) : null) };
     var me = store.me(), ordered = list.slice().sort(function (a, b) { return (b.id === me) - (a.id === me); });
     var h = '<div class="plist scroll">' + ordered.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '" aria-pressed="' + (p.id === statsPid) + '">' + (p.id === statsPid ? '<b>' + ic('check') + '</b>' : '') + esc(p.name) + (p.id === me ? '<small>Ich</small>' : '') + '</button>'; }).join('') + '</div>' +
       '<div class="period">' + seg('period', PERIODS, statsPeriod, 'Zeitraum') + '</div>' + modeSel;
-    var single = statsMode[0] === 'm';
+    var single = statsModes.length > 0 && statsModes.every(function (k) { return k[0] === 'm'; });   // nur Übungsspiele
     if (!single) h += '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === statsTab) + '"' + (t[0] === statsTab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') + '</div>';
     postDraw = null;
-    var fn = single ? tabMode : { ueber: tabOverview, verlauf: tabTrend, treffer: tabHits, heat: tabHeat, vergleich: tabCompare, mehr: tabMore }[statsTab] || tabOverview;
+    var fn = single ? tabModes : { ueber: tabOverview, verlauf: tabTrend, treffer: tabHits, heat: tabHeat, vergleich: tabCompare, mehr: tabMore }[statsTab] || tabOverview;
+    var row = $('modeRow'), rowX = row ? row.scrollLeft : 0;
     body.innerHTML = h + '<div id="tabpanel" role="tabpanel">' + fn(c) + '</div>';
+    if ($('modeRow')) $('modeRow').scrollLeft = rowX;
     if (postDraw) postDraw();
     renderCloud();
     var pls = body.querySelector('.plist.scroll'), on = pls && pls.querySelector('.pchip.on');
@@ -1223,6 +1226,11 @@
     if (chip) { statsPid = chip.getAttribute('data-pid'); return renderStats(); }
     var btn = e.target.closest('button'); if (!btn) return;
     var id = btn.id, ds = btn.dataset;
+    if (ds.smode != null) {
+      var mi = statsModes.indexOf(ds.smode);
+      if (!ds.smode) statsModes = []; else if (mi >= 0) statsModes.splice(mi, 1); else statsModes.push(ds.smode);
+      return renderStats();
+    }
     if (ds.period) { statsPeriod = ds.period; return renderStats(); }
     if (ds.tab) { statsTab = ds.tab; renderStats(); return keepTabsInView(); }
     if (ds.hmode) { heatMode = ds.hmode; return renderStats(); }
