@@ -1270,6 +1270,12 @@
       note('Verstanden: „' + texts[0] + '“. Sage zum Beispiel ' + (key.p.add ? '„Zusatz 20“.' : '„Falsch, Triple 20“.')); listenAgain = 1; return;
     }
     listenAgain = 0;
+    if (hit.p.rescan) {
+      if (listenTurn !== turn) return;
+      if (!stream) { note('Rescan geht nur mit Kamera.'); return; }
+      if (ev().done) { note('Diese Runde ist schon vollständig. Mit „Falsch“ änderst du einen Wurf.'); return; }
+      scanVoice = true; startScan(); return;
+    }
     if (hit.p.add && listenTurn === turn) {
       if (ev().done) { note('Diese Runde ist schon vollständig. Mit „Falsch“ änderst du einen Wurf.'); return; }
       var nd = C.dart(hit.p.m, hit.p.n);
@@ -1544,15 +1550,18 @@
     if (old && C.emptier(old, img, HW, HH, Hhi) > 0) return;   // im neuen Bild stecken noch Pfeile
     bare = { img: img, w: HW, h: HH, pts: calPts.map(toHi) };
   }
-  $('btnScan').onclick = function () {
+  $('btnScan').onclick = function () { scanVoice = false; startScan(); };
+  function startScan() {
     if (!stream || ev().done || det.want || det.scan) return;
     if (align.lost || !dmask) { setStatus('Die Scheibe ist nicht im Bild.'); return; }
-    det.want = performance.now() + 8000; this.disabled = true; hideAlt(); stopListen(); setStatus('Schaue noch mal hin…');
-  };
+    det.want = performance.now() + 8000; $('btnScan').disabled = true; hideAlt(); stopListen(); setStatus('Schaue noch mal hin…');
+  }
+  // Ein gesprochenes „Rescan“ endet ohne Fund: gleich wieder zuhören, damit „Zusatz 20“ geht
+  var scanVoice = false;
   function rescan(tl) {
     var now = grabHi(), mine = turn, refs = [det.empty, fitBare()].filter(Boolean);
     det.want = 0;
-    function stop(text) { det.scan = false; render(); setStatus(text); }
+    function stop(text) { det.scan = false; render(); setStatus(text); if (scanVoice) { scanVoice = false; listenSoon(true); } }
     if (!refs.length) { stop('Die leere Scheibe fehlt zum Vergleich. Pfeile bitte über „Wurf“ eintragen.'); return; }
     var ref = refs.length > 1 && C.emptier(refs[1], refs[0], HW, HH, Hhi) > 0 ? refs[1] : refs[0];
     if (C.emptier(now, ref, HW, HH, Hhi) > 0) { stop('In der Scheibe steckt kein Pfeil.'); return; }
@@ -1582,6 +1591,7 @@
         if (next.last && next.last.status === 'unsure') { next.last.by = 'Rescan'; logShot(null, next.last, now, ref); }
         stop(next.last && next.last.status === 'hand' ? 'Etwas verdeckt die Scheibe. Bitte noch mal tippen.' : (turn.darts.length ? 'Kein weiterer' : 'Kein') + ' Pfeil gefunden. Fehlt einer? Über „Wurf“ eintragen.'); return;
       }
+      scanVoice = false;
       var pts = [], shaky = null, n = 0;
       for (var i = 0; i < list.length && !ev().done; i++) {
         var q = list[i], end;
