@@ -13,8 +13,8 @@
   var cfg = { start: 501, dbl: true, so: [], legs: 1, sets: 1 }, match = null;
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
-  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false, vt: -1, vtAt: 0, froze: false }, rings = null, bare = null, maskN = 1, tileB = 8;
-  function clearTurnState() { det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; }
+  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false, vt: -1, vtAt: 0, froze: false, keep: null, skip: null, retry: false, hold: 0, moved: false }, rings = null, bare = null, maskN = 1, tileB = 8;
+  function clearTurnState() { det.keep = null; det.skip = null; det.retry = false; det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; }
   var cs0 = getComputedStyle(document.documentElement);
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
   var COL = { accent: cv('--accent', '#a78bfa'), gold: cv('--gold', '#e8b94a'), red: cv('--red', '#e5484d') };
@@ -126,7 +126,7 @@
     }
     return true;
   }
-  $('sens').oninput = function () { thr = +this.value; };
+  $('sens').oninput = function () { thr = 65 - this.value; };   // rechts = empfindlicher = kleinere Schwelle
   renderPlayers();
 
   function show(p) {
@@ -145,7 +145,13 @@
     drawOverlay();
   }
 
-  function setStatus(t) { $('status').textContent = t; $('miniStatus').textContent = t; }
+  // Die letzten Meldungen kommen mit ins Protokoll, damit sich fehlende Würfe später erklären lassen
+  var trail = [];
+  function setStatus(t) {
+    if (t && (!trail.length || trail[trail.length - 1].s !== t)) { trail.push({ t: Date.now(), s: t }); if (trail.length > 14) trail.shift(); }
+    $('status').textContent = t; $('miniStatus').textContent = t;
+  }
+  function recent() { var n = Date.now(); return trail.map(function (q) { return [Math.round((n - q.t) / 100) / 10, q.s]; }); }
   // Im Spiel ist die Kamera klein; Tippen zeigt sie groß
   function setBig(on) { document.body.classList.toggle('cambig', !!on); }
   $('miniBtn').onclick = function () { setBig(true); };
@@ -226,7 +232,9 @@
   $('zoomOut').onclick = function () { setZoom(+$('zoom').value - Math.max(0.5, (zoomCaps ? zoomCaps.max - zoomCaps.min : 1) / 10), true); };
 
   // ---------- Kalibrierung ----------
+  var calBack = false;   // Einmessen mitten im Spiel: danach dort weitermachen
   function enterCal() {
+    calBack = phase === 'game' && players.length > 0;
     calPts = []; H = null; Hinv = null; rotSteps = 0; calAuto = false; autoStable = null; autoTry = true;
     show('cal'); updateCalUi();
   }
@@ -293,7 +301,7 @@
     if (H && roi && $('video').readyState > 1) { hiN = 0; keepBare(grabHi()); }
     align.up = calAuto && rotSteps === 0; refScore();
     try { localStorage.setItem('dart.cal', JSON.stringify({ vw: vw, vh: vh, pts: calPts, zoom: zoomCaps ? +$('zoom').value : null, score: align.ref, up: calAuto && rotSteps === 0 })); } catch (e) {}
-    startGame();
+    if (calBack) backToGame(); else startGame();
   };
 
   function evPos(e) {
@@ -361,6 +369,12 @@
   }
 
   // ---------- Spiel ----------
+  // Zurück ins laufende Spiel, Stand und Würfe bleiben
+  function backToGame() {
+    calBack = false; align.bad = 0; align.lost = false; align.next = 0; align.img = null; clearWarn();
+    det.rebase = true; det.prev = null; det.changed = false; det.turnStart = !turn.darts.length; det.want = 0; det.scan = false; clearTurnState(); hideAlt();
+    show('game'); render(); setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
+  }
   function startGame() {
     cfg.start = +$('startScore').value; cfg.dbl = $('doubleOut').checked;
     var all = store.players();
@@ -485,6 +499,11 @@
   function note(t) { $('gameNote').textContent = t; $('gameNote').classList.toggle('hidden', !t); }
   // Knappe Entscheidung: zweitwahrscheinlichstes Feld mit einem Tipp übernehmen
   function hideAlt() { $('miniAlt').classList.add('hidden'); note(''); }
+  // Unsicherer Fund: ein Tipp zählt ihn
+  function askNew(d) {
+    var b = $('miniAlt'); b.textContent = 'Unsicher. ' + d.label + ' zählen?'; b.classList.remove('hidden');
+    b.onclick = function () { hideAlt(); if (ev().done) return; logMissed(d, 'Vorschlag'); addDart(d); drawOverlay(); };
+  }
   function showAlt(d, i) {
     var b = $('miniAlt'); b.textContent = (i < turn.darts.length - 1 ? turn.darts[i].label + ' unsicher' : 'Unsicher') + '. War es ' + d.label + '?'; b.classList.remove('hidden');
     b.onclick = function () { if (turn.darts[i]) { fixDart(i, d, 'Vorschlag'); say(String(d.pts)); } };
@@ -533,9 +552,15 @@
     m.textContent = c.text; m.className = 'talk' + (/^(max|super|bull|win)$/.test(c.kind) ? ' gross' : '');
     talkTimer = setTimeout(hideTalk, 5000);
   }
-  $('btnAdd').onclick = function () { openPad('Wurf eintragen', function (d) { if (d) { hideAlt(); lastTip = null; logMissed(d); absorb(); addDart(d); drawOverlay(); } }, true); };
+  $('btnAdd').onclick = function () { openPad('Wurf eintragen', function (d) { if (d) { hideAlt(); lastTip = null; absorb(d, logMissed(d)); addDart(d); drawOverlay(); } }, true); };
   // Ein von Hand oder per Sprache nachgetragener Pfeil steckt meist schon: aktuelles Bild merken, damit er nicht doppelt zählt
-  function absorb() { if (!stream || !roi || det.rebase || !det.baseline) return; det.recheck = 0; det.changed = false; if (performance.now() - det.lastMotion > 400) { det.baseline = grabHi(); det.still = det.prev; } else det.rebase = true; }
+  // Von Hand eingetragen: Taucht der Pfeil gleich noch im Bild auf, nicht doppelt zählen. Einen anderen Pfeil aber schon.
+  function absorb(d, known) { if (!stream || !roi || !det.baseline || known) return; det.recheck = 0; det.skip = { d: d, until: performance.now() + 8000 }; det.changed = true; }
+  function nearField(a, b) {
+    if (a.label === b.label) return true;
+    if (!b.m) return Math.hypot(a.x, a.y) > 160;
+    return (b.n === 25 ? [0] : b.m === 3 ? [103] : b.m === 2 ? [166] : [60, 135]).some(function (r) { var c = r ? C.polar(18 * C.SECTORS.indexOf(b.n), r) : { x: 0, y: 0 }; return Math.hypot(a.x - c.x, a.y - c.y) < 35; });
+  }
 
   $('btnUndo').onclick = function () {
     det.want = 0; det.scan = false;
@@ -1217,14 +1242,16 @@
   }
   function logFix(old, d, by) { var s = old && old.lid && shotOf(old.lid); if (s) saveFix(s, d, by, heardNow); }
   // Wurf von Hand nachgetragen, obwohl die Kamera läuft: Sie hat ihn übersehen oder war unsicher
-  function logMissed(d) {
-    if (!stream || !dmask || !det.baseline || align.lost) return;
-    var s = shots[shots.length - 1];
-    if (!s || s.e.kind !== 'unsure' || s.e.fix) {
-      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, nr: turn.darts.length + 1, thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
+  // Rückgabe: true, wenn der Pfeil als „unsicher“ schon im Vergleichsbild steckt
+  function logMissed(d, by) {
+    if (!stream || !dmask || !det.baseline || align.lost) return false;
+    var s = shots[shots.length - 1], known = !!s && s.e.kind === 'unsure' && !s.e.fix;
+    if (!known) {
+      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, nr: turn.darts.length + 1, trail: recent(), thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
       shots.push(s); if (shots.length > 4) shots.shift();
     }
-    d.lid = s.e.id; saveFix(s, d, heardNow ? 'Zusatz' : 'Nachgetragen', heardNow);
+    d.lid = s.e.id; saveFix(s, d, by || (heardNow ? 'Zusatz' : 'Nachgetragen'), heardNow);
+    return known;
   }
 
   // ---------- Korrektur per Sprache ----------
@@ -1279,7 +1306,7 @@
     if (hit.p.add && listenTurn === turn) {
       if (ev().done) { note('Diese Runde ist schon vollständig. Mit „Falsch“ änderst du einen Wurf.'); return; }
       var nd = C.dart(hit.p.m, hit.p.n);
-      hideAlt(); lastTip = null; heardNow = texts; logMissed(nd); heardNow = null; absorb();
+      hideAlt(); lastTip = null; heardNow = texts; var known = logMissed(nd); heardNow = null; absorb(nd, known);
       addDart(nd, null, 'Zusatz'); drawOverlay(); note('Wurf ' + turn.darts.length + ' nachgetragen: ' + nd.label + '.');
       return;
     }
@@ -1402,13 +1429,22 @@
   function clearWarn() { $('camWarn').classList.add('hidden'); }
   $('camWarnBtn').onclick = function () { clearWarn(); align.lost = false; enterCal(); };
   function maxMove(a, b) { var m = 0; for (var i = 0; i < a.length; i++) m = Math.max(m, Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y)); return m; }
+  // Vergleichsbild und leere Scheibe über einen Wackler retten: später in die neue Lage umrechnen, statt ein Bild
+  // zu nehmen, in dem womöglich schon ein ungezählter Pfeil steckt
+  function carry() { if (det.baseline && !det.rebase && calPts.length === 4) det.keep = { img: det.baseline, empty: det.empty, w: HW, h: HH, pts: calPts.map(toHi) }; }
+  function shifted(gray) {
+    var m = align.img ? C.boardShift(align.img, gray, DW, DH) : null;
+    if (!m || m.fit <= 0.35 || Math.hypot(m.dx, m.dy) < 1.6) return false;
+    adopt(align.img.pts.map(function (p) { return { x: p.x + m.dx, y: p.y + m.dy }; }), align.ref, gray); clearWarn(); return true;
+  }
   function adopt(pts, score, gray) {
+    carry();
     align.img = C.boardSig(gray, DW, DH, pts);
     calPts = pts.map(function (p) { return { x: p.x * K, y: p.y * K }; });
     applyCal(); align.ref = score; align.bad = 0; align.lost = false; saveCal();
     det.rebase = true; det.changed = false; det.empty = null; hiN = 0; lastTip = null; drawOverlay();
   }
-  function onBoardAgain() { align.bad = 0; if (align.lost) { align.lost = false; det.rebase = true; clearWarn(); setStatus('Bereit – wirf!'); } }
+  function onBoardAgain() { align.bad = 0; if (align.lost) { align.lost = false; carry(); det.rebase = true; clearWarn(); setStatus('Bereit – wirf!'); } }
   // Wird im Ruhezustand regelmäßig aufgerufen: Steht die Kamera noch wie beim Einmessen?
   // Zuerst zählt der Bildvergleich, denn Licht und Schatten ändern die Farben, aber nicht die Lage der Drähte.
   function checkAlign(now, gray) {
@@ -1447,6 +1483,23 @@
     return m;
   }
 
+  // Nach Wackler oder Spielerwechsel mit dem geretteten Vergleichsbild weitermachen
+  function resume(tl) {
+    var k = det.keep, now = grabHi(), fine = sharpen(calPts, now);
+    det.rebase = false;
+    if (fine && maxMove(fine, calPts) > 0.4) { calPts = fine; applyCal(); saveCal(); drawOverlay(); }
+    if (det.rebase) return;   // Ausschnitt hat sich geändert: noch ein ruhiges Bild abwarten
+    function move(img) {
+      if (k.w === HW && k.h === HH && maxMove(calPts.map(toHi), k.pts) < 0.3) return img;
+      det.moved = true; return C.warpImage(img, k.w, k.h, C.calibrate(k.pts), HW, HH, Hhi);
+    }
+    det.moved = false; det.baseline = move(k.img); det.empty = !k.empty ? null : k.empty === k.img ? det.baseline : move(k.empty);
+    det.keep = null; det.still = tl; det.changed = true; det.handN = 0;
+    if (det.turnStart) { det.turnStart = false; keepBare(det.empty); }
+    // Beim Ziehen wackelt oft das Handy mit: Ist die Scheibe leer, war eine Hand da
+    else if (det.empty && det.onBoard) { var l = find(now, det.empty, true); if (l.status === 'none' || l.status === 'shadow' || l.status === 'changed' && l.area < 0.12 * det.full) det.handN = 4; }
+    setStatus('Bereit – wirf!');
+  }
   function tick() {
     if (!stream || phase !== 'game' || !mask || !sctx || $('video').readyState < 2) return;
     var now = performance.now(), v = $('video'), frame;
@@ -1478,6 +1531,7 @@
     if (still > 250) addHi();
     if (det.want) { if (still > 800) rescan(tl); return; }
     if (det.rebase) {
+      if (still > 900 && det.keep) { resume(tl); return; }
       if (still > 900) {
         det.baseline = grabHi(); det.still = tl; det.rebase = false;
         var fine = sharpen(calPts, det.baseline);
@@ -1497,7 +1551,7 @@
     }
     // Sicherheitsnetz: Steckt etwas in der Scheibe, das im Bildwechsel untergegangen ist?
     if (!det.changed && still > 1500 && det.still && now > det.look) { det.look = now + 1500; if (C.tileChange(tl, det.still, 10) > moveLimit(tl.n)) { det.changed = true; det.still = tl; } }
-    if (!det.changed || still < 650) return;
+    if (!det.changed || still < 650 || now < det.hold) return;
     det.changed = false;
     var now2 = grabHi(), done = ev().done;
     // Wie viel steckt noch in der Scheibe, verglichen mit der leeren Scheibe am Rundenanfang?
@@ -1507,7 +1561,11 @@
       if (det.onBoard && autoNext()) {
         var cleared = left !== null ? left < 0.12 * det.full : done && find(now2, det.baseline, true).status === 'changed';
         if (cleared && ev().won && afterLeg(players[cur]).all) { setStatus('Gewonnen!'); return; }
-        if (cleared) { nextTurn(true); return; }
+        if (cleared) {
+          nextTurn(true);
+          if (left === 0 && phase === 'game') det.keep = { img: now2, empty: now2, w: HW, h: HH, pts: calPts.map(toHi) };   // die Scheibe ist jetzt sicher leer
+          return;
+        }
       }
       // Pfeile gezogen, die noch aus der Runde davor steckten: leere Scheibe neu merken
       if (!turn.darts.length && !det.onBoard) { det.rebase = true; det.turnStart = true; return; }
@@ -1516,12 +1574,23 @@
     // Es steckt weniger als vorher: Da wird gerade gezogen, kein neuer Wurf
     if (left !== null && det.full && left < (handSeen() ? 0.95 : 0.7) * det.full) { setStatus('Pfeile werden gezogen'); return; }
     var r = find(now2, det.baseline);
+    if ((r.status === 'hand' || r.status === 'unsure') && shifted(frame)) { setStatus('Handy hat gewackelt. Einen Moment…'); return; }
     if (r.status === 'hand') { setStatus('Hand oder großes Objekt im Bild'); return; }
+    if (r.status === 'unsure' && !det.retry) { det.retry = true; det.changed = true; det.hold = now + 500; hiN = 0; return; }   // mit frischem Bild noch mal versuchen
+    det.retry = false;
+    var skip = det.skip; det.skip = null;
+    if ((r.status === 'none' || r.status === 'shadow') && det.moved) { det.moved = false; det.baseline = now2; det.still = tl; }
     if (r.status === 'shadow') { det.recheck = now + 1500; setStatus('Nur ein Schatten – bereit'); return; }
     if (r.status === 'none') { setStatus('Bereit – wirf!'); return; }
     var before = det.baseline;
-    det.baseline = now2; det.still = tl; det.handN = 0; det.onBoard = true; det.full = left || det.full;
-    if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. „Rescan“ tippen oder den Wurf eintragen.'); listenSoon(true); return; }
+    det.baseline = now2; det.still = tl; det.handN = 0; det.onBoard = true; det.full = left || det.full; det.moved = false;
+    // Diesen Pfeil hast du schon von Hand eingetragen
+    if (skip && now < skip.until && (r.status === 'unsure' || nearField(seen(r), skip.d))) { setStatus('Bereit – wirf!'); return; }
+    if (r.status === 'unsure') {
+      logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. „Rescan“ tippen oder den Wurf eintragen.');
+      if (r.tip && r.score > 4) askNew(seen(r));
+      listenSoon(true); return;
+    }
     var tipV = fromHi(r.tip), vx = tipV.x, vy = tipV.y, d = seen(r);
     lastTip = { x: vx, y: vy, label: d.label };
     logShot(d, r, now2, before);
@@ -1585,7 +1654,7 @@
         b.pos = list.splice(bi, 1)[0].d.pos;
       });
       var lvl = find(now, ref, true);
-      det.scan = false; det.baseline = now; det.empty = ref; det.still = tl; det.rebase = false; det.turnStart = false; det.changed = false; det.handN = 0;
+      det.scan = false; det.keep = null; det.baseline = now; det.empty = ref; det.still = tl; det.rebase = false; det.turnStart = false; det.changed = false; det.handN = 0;
       if (lvl.status === 'changed') { det.onBoard = true; det.full = lvl.area; }
       if (!list.length) {
         if (next.last && next.last.status === 'unsure') { next.last.by = 'Rescan'; logShot(null, next.last, now, ref); }

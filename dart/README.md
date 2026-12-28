@@ -65,6 +65,9 @@ Einzelne Würfe gibt es aus der alten App nicht. Verlauf, Treffer, Heatmap, Trip
 ## Wann wird gespeichert?
 Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browsers. Wurde ein Spiel ohne Sieger beendet, steht es unter „Statistik → Mehr“ als „offen“, dort lässt sich der Sieger nachtragen. Kann die App nicht speichern, zeigt sie im Spiel eine Warnung.
 
+## Wenn das Handy wackelt
+Verrutscht die Kamera im Spiel, rechnet die App das letzte Vergleichsbild in die neue Lage um. So geht kein Pfeil verloren, der im selben Moment eingeschlagen ist. Bei unsicheren Funden bietet sie das wahrscheinlichste Feld zum Antippen an. Neu einmessen geht mitten im Spiel, der Stand bleibt.
+
 ## Protokoll online teilen
 Unter Statistik → Mehr → „Erkennung prüfen“ lässt sich das Fehlerprotokoll freiwillig teilen (Anmeldung nötig). Die App lädt es unter einem Zufallscode in die Sammlung `protokolle` hoch und hält es aktuell. Wer den Code kennt, kann es lesen, ändern kann es nur das eigene Konto. „Teilen beenden“ löscht es online. Abholen: `node tools/fetch-log.js <Code> <Zieldatei.json>`.
 
