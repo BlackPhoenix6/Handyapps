@@ -59,12 +59,20 @@
             g.turns = g.turns.filter(function (t) { return t.p !== id; });
             g.pl = g.pl.filter(function (x) { return x !== id; });
             if (g.w === id) g.w = null;
+            if (g.res) delete g.res[id];
             return g;
-          }).filter(function (g) { if (!g.turns.length) gone(['g:' + g.id]); return g.turns.length > 0; });
+          }).filter(function (g) { if (g.mode && g.pl.length) return true; if (!g.turns.length) gone(['g:' + g.id]); return g.turns.length > 0; });
           write('dart.games', games);
         }
       },
       games: function () { return read('dart.games', []); },
+      // Angefangene Spiele mit vollem Verlauf, neuestes zuerst (nur auf diesem Gerät)
+      openGames: function () { return read('dart.open', []); },
+      saveOpen: function (o) { return write('dart.open', [o].concat(api.openGames().filter(function (x) { return x.id !== o.id; })).slice(0, 8)); },
+      dropOpen: function (id) {
+        var l = api.openGames(), rest = l.filter(function (x) { return x.id !== id && x.gid !== id; });
+        if (rest.length < l.length) write('dart.open', rest);
+      },
       upsertGame: function (g) {
         var games = api.games(), found = false;
         for (var i = 0; i < games.length; i++) if (games[i].id === g.id) { games[i] = g; found = true; }
@@ -181,7 +189,7 @@
       if (g.done && g.w === pid && turnWins(g, last)) {
         finishes.push(last.s);
         if (last.s > s.highFinish) s.highFinish = last.s;
-        if (gd < bestLeg) bestLeg = gd;
+        if (gd < bestLeg && g.start >= 301) bestLeg = gd;
       }
       if (g.done) { s.form.push(g.w === pid); }
       if (gd) s.trend.push({ ts: g.ts, avg: gp / gd * 3, a: s.dblAttempts - da0, h: s.dblHits - dh0, win: !!(g.done && g.w === pid) });

@@ -65,6 +65,12 @@ Einzelne Würfe gibt es aus der alten App nicht. Verlauf, Treffer, Heatmap, Trip
 ## Wann wird gespeichert?
 Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browsers. Wurde ein Spiel ohne Sieger beendet, steht es unter „Statistik → Mehr“ als „offen“, dort lässt sich der Sieger nachtragen. Kann die App nicht speichern, zeigt sie im Spiel eine Warnung.
 
+## Custom und Übungsspiele
+Neben 301, 501 und 701 öffnet „Custom“ weitere Startzahlen, ein Feld für eine eigene Zahl und Übungsspiele: Bob’s 27, Doppel-Runde, Finish-Leiter, 121 Checkout, Rund um die Uhr, Shanghai, Halbieren, High Score und Cricket. Die Regeln stehen in `modes.js`. Ergebnisse von Übungsspielen erscheinen in der Statistik getrennt und ändern den Schnitt nicht. Als bestes Leg zählen nur Spiele ab 301.
+
+## Weiterspielen
+Jeder Wurf sichert den ganzen Spielstand auf dem Gerät. Angefangene Spiele stehen nach „Ende“, Neuladen oder Schließen auf dem Startbildschirm unter „Weiterspielen“, höchstens acht. Sie werden nicht online abgeglichen.
+
 ## Wenn das Handy wackelt
 Verrutscht die Kamera im Spiel, rechnet die App das letzte Vergleichsbild in die neue Lage um. So geht kein Pfeil verloren, der im selben Moment eingeschlagen ist. Bei unsicheren Funden bietet sie das wahrscheinlichste Feld zum Antippen an. Neu einmessen geht mitten im Spiel, der Stand bleibt.
 

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var C = window.DartCore, SD = window.DartStats;
+  var C = window.DartCore, SD = window.DartStats, M = window.DartModes;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
@@ -58,7 +58,7 @@
       var i = selected.indexOf(p.id);
       return '<button class="pchip' + (i >= 0 ? ' on' : '') + '" data-id="' + p.id + '">' + (i >= 0 ? '<b>' + (i + 1) + '</b>' : '') + esc(p.name) + '</button>';
     }).join('') : '<p class="hint">Noch keine Spieler. Namen eingeben und „Hinzufügen“ tippen. Spieler und Statistiken bleiben auf diesem Handy gespeichert.</p>';
-    renderOuts(list);
+    renderOuts(list); renderOpen();
   }
   // Single-Out je ausgewähltem Spieler, nur sinnvoll bei Double-Out
   function renderOuts(list) {
@@ -96,11 +96,79 @@
   }
   $('addNew').onclick = addNewPlayer;
   $('newName').addEventListener('keydown', function (e) { if (e.key === 'Enter') addNewPlayer(); });
+  // Startzahl oder Übungsspiel: pick = { v: Zahl } oder { mode: Kürzel }
+  var pick = { v: 501 }, customOpen = false;
+  function setPick(p) {
+    pick = p; if (p.v) $('startScore').value = p.v;
+    try { ls.setItem('dart.pick', JSON.stringify(p)); } catch (e) {}
+    $('camError').classList.add('hidden'); renderPick();
+  }
+  function renderPick() {
+    var m = pick.mode ? M.MODES[pick.mode] : null, std = !m && [301, 501, 701].indexOf(pick.v) >= 0;
+    function mark(x, on) { x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    [].forEach.call($('startSeg').children, function (x) { mark(x, x.id === 'customBtn' ? !std : +x.getAttribute('data-v') === pick.v); });
+    $('customBtn').setAttribute('aria-expanded', customOpen ? 'true' : 'false');
+    $('customBox').classList.toggle('hidden', !customOpen);
+    $('x01Opts').classList.toggle('hidden', !!m);
+    $('pickInfo').classList.toggle('hidden', std);
+    $('pickInfo').innerHTML = m ? '<b>' + m.name + '.</b> ' + m.hint : '<b>Startzahl ' + pick.v + '</b>';
+    $('startMore').innerHTML = M.STARTS.map(function (v) { return '<button type="button" class="pchip' + (pick.v === v ? ' on' : '') + '" data-v="' + v + '" aria-pressed="' + (pick.v === v) + '">' + v + '</button>'; }).join('');
+    $('modeList').innerHTML = M.GROUPS.map(function (g) {
+      return '<h3>' + g[0] + '</h3>' + g[1].map(function (k) { var q = M.MODES[k]; return '<button type="button" class="mode' + (pick.mode === k ? ' on' : '') + '" data-mode="' + k + '" aria-pressed="' + (pick.mode === k) + '">' + q.name + '<small>' + q.hint + '</small></button>'; }).join('');
+    }).join('');
+  }
   $('startSeg').onclick = function (e) {
     var b = e.target.closest('button'); if (!b) return;
-    $('startScore').value = b.getAttribute('data-v');
-    [].forEach.call($('startSeg').children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    if (b.id === 'customBtn') { customOpen = !customOpen; renderPick(); return; }
+    customOpen = false; $('ownStart').value = ''; setPick({ v: +b.getAttribute('data-v') });
   };
+  $('customBox').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var k = b.getAttribute('data-mode'); $('ownStart').value = '';
+    if (k) customOpen = false;
+    setPick(k ? { mode: k } : { v: +b.getAttribute('data-v') });
+    if (k) $('startSeg').scrollIntoView({ block: 'center' });
+  };
+  $('ownStart').oninput = function () { var v = +this.value; if (v % 1 === 0 && v >= 2 && v <= 9999) setPick({ v: v }); };
+  try { var pk = JSON.parse(ls.getItem('dart.pick')); if (pk && (M.MODES[pk.mode] || pk.v >= 2)) { pick = pk; if (pk.v) $('startScore').value = pk.v; } } catch (e) {}
+  renderPick();
+
+  // Angefangene Spiele
+  function openName(o) { return o.c.mode ? M.MODES[o.c.mode].name : o.c.start + (o.match.sets > 1 ? ', Satz ' + o.match.set : '') + (o.match.legs * o.match.sets > 1 ? ', Leg ' + o.match.leg : ''); }
+  function renderOpen() {
+    var l = store.openGames().filter(function (o) { return !o.c.mode || M.MODES[o.c.mode]; });
+    $('openBox').classList.toggle('hidden', !l.length);
+    var cards = l.map(function (o) {
+      return '<div class="ogame"><p><b>' + openName(o) + '</b>' + o.players.map(function (p, i) { return esc(p.name) + ' ' + (o.c.mode ? M.MODES[o.c.mode].show(p.st) : i === o.cur ? C.evaluateTurn(o.turn.start, o.turn.darts, SD.needsDouble(o.c, p.id)).rem : p.rem); }).join(', ') +
+        '<br>' + new Date(o.ts).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr</p><div class="r"><button class="primary" data-open="' + esc(o.id) + '">Weiterspielen</button><button class="ghost" data-odel="' + esc(o.id) + '">Verwerfen</button></div></div>';
+    });
+    $('openBox').innerHTML = l.length ? '<h2>Weiterspielen</h2>' + cards[0] + (l.length > 1 ? '<details><summary><svg class="i chev"><use href="#i-next"/></svg>' + (l.length - 1) + (l.length > 2 ? ' ältere Spiele' : ' älteres Spiel') + '</summary>' + cards.slice(1).join('') + '</details>' : '') : '';
+  }
+  $('openBox').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var id = b.getAttribute('data-open') || b.getAttribute('data-odel'), o = store.openGames().filter(function (x) { return x.id === id; })[0];
+    if (!o) { renderOpen(); return; }
+    if (b.hasAttribute('data-odel')) { if (confirm('Dieses Spiel verwerfen? Weiterspielen geht dann nicht mehr. Schon geworfene Pfeile bleiben in der Statistik.')) { store.dropOpen(id); renderOpen(); } return; }
+    pend = o; if (o.cam) runCam(); else startGame();
+  };
+  // Nach jeder Änderung den ganzen Spielstand sichern
+  function saveOpen() {
+    if (!match) return;
+    if (ev().won && afterLeg(players[cur]).all) { store.dropOpen(match.id); return; }
+    if (!turn.darts.length && !history.length) { store.dropOpen(match.id); return; }
+    var logs = [];
+    function li(l) { if (!l) return -1; var i = logs.indexOf(l); return i < 0 ? logs.push(l) - 1 : i; }
+    var hist = history.map(function (h) { return Object.assign({}, h, { log: li(h.log) }); }), gl = li(gameLog);
+    var ok = store.saveOpen({ id: match.id, gid: gameLog ? gameLog.id : null, ts: Date.now(), cam: !!stream, c: { start: cfg.start, dbl: cfg.dbl, so: cfg.so, mode: cfg.mode }, match: match, players: players, cur: cur, turn: turn, hist: hist, logs: logs, gl: gl });
+    if (!ok) $('saveErr').classList.remove('hidden');
+  }
+  function resumeGame(o) {
+    cfg.start = o.c.start; cfg.dbl = o.c.dbl; cfg.so = o.c.so; cfg.mode = o.c.mode;
+    match = o.match; players = o.players; cur = o.cur; turn = o.turn; gameLog = o.logs[o.gl] || null;
+    history = o.hist.map(function (h) { h.log = o.logs[h.log] || null; return h; });
+    lastTip = null; lastBig = { id: null, val: null }; lastDarts = turn.darts.length;
+    backToGame();
+  }
   // Gewinnlegs und Gewinnsätze
   function renderMatch() {
     ['legs', 'sets'].forEach(function (k) {
@@ -120,6 +188,11 @@
   });
   renderMatch();
   function needPlayers() {
+    var need = pick.mode && M.MODES[pick.mode].min || 1;
+    if (selected.length && selected.length < need) {
+      $('camError').textContent = M.MODES[pick.mode].name + ' braucht mindestens ' + need + ' Spieler.';
+      $('camError').classList.remove('hidden'); return false;
+    }
     if (!selected.length) {
       $('camError').textContent = 'Bitte mindestens einen Spieler auswählen oder hinzufügen.';
       $('camError').classList.remove('hidden'); return false;
@@ -190,12 +263,15 @@
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
   }
 
-  $('goCam').onclick = async function () {
+  var pend = null;   // angefangenes Spiel, das gleich weitergehen soll
+  $('goCam').onclick = function () { pend = null; runCam(); };
+  async function runCam() {
     $('camError').classList.add('hidden');
-    if (!needPlayers()) return;
+    if (!pend && !needPlayers()) return;
     try {
       await startCamera();
     } catch (e) {
+      if (pend) { startGame(); note('Kamera nicht verfügbar. Das Spiel geht ohne Kamera weiter.'); return; }
       $('camError').textContent = 'Kamera nicht verfügbar: ' + (e && e.message ? e.message : e) + ' – Zugriff erlauben oder „Ohne Kamera“ nutzen.';
       $('camError').classList.remove('hidden');
       return;
@@ -206,8 +282,8 @@
       if (saved.zoom && zoomCaps) { try { await track.applyConstraints({ advanced: [{ zoom: saved.zoom }] }); $('zoom').value = saved.zoom; showZoom(); } catch (e) {} }
       calPts = saved.pts; applyCal(); align.ref = typeof saved.score === 'number' ? saved.score : null; align.up = !!saved.up; startGame();
     } else { enterCal(); }
-  };
-  $('goManual').onclick = function () { $('camError').classList.add('hidden'); if (needPlayers()) startGame(); };
+  }
+  $('goManual').onclick = function () { pend = null; $('camError').classList.add('hidden'); if (needPlayers()) startGame(); };
   $('btnRecal').onclick = function () { enterCal(); };
 
   // ---------- Zoom (Kamera-Hardware-Zoom) ----------
@@ -376,14 +452,16 @@
     show('game'); render(); setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
   }
   function startGame() {
+    if (pend) { var o = pend; pend = null; resumeGame(o); return; }
+    cfg.mode = pick.mode || null;
     cfg.start = +$('startScore').value; cfg.dbl = $('doubleOut').checked;
     var all = store.players();
     cfg.so = cfg.dbl ? all.filter(function (p) { return p.so && selected.indexOf(p.id) >= 0; }).map(function (p) { return p.id; }) : [];
     players = selected.map(function (id) { return all.filter(function (p) { return p.id === id; })[0]; })
       .filter(Boolean).map(function (pp) { return { id: pp.id, name: pp.name, fun: !!pp.fun, rem: cfg.start, darts: 0, pts: 0, l: 0, s: 0 }; });
     if (!players.length) { show('setup'); return; }
-    match = { id: store.newGameId(), legs: cfg.legs, sets: cfg.sets, set: 1, leg: 1 };
-    newLog();
+    match = { id: store.newGameId(), legs: cfg.mode ? 1 : cfg.legs, sets: cfg.mode ? 1 : cfg.sets, set: 1, leg: 1, ts: Date.now() };
+    if (cfg.mode) { gameLog = null; players.forEach(function (q) { q.st = M.MODES[cfg.mode].init(); }); } else newLog();
     align.bad = 0; align.lost = false; align.next = 0; align.img = null; clearWarn();
     cur = 0; history = []; lastTip = null; lastBig = { id: null, val: null }; lastDarts = 0; det.want = 0; det.scan = false;
     turn = { start: cfg.start, darts: [] };
@@ -415,7 +493,19 @@
     return { p: p.id, s: t.start, d: t.darts.map(function (d) { return [d.m, d.n, d.x == null ? null : d.x, d.y == null ? null : d.y]; }), b: bust ? 1 : 0 };
   }
   // Spielstand mit der laufenden Runde sichern. Läuft nach jeder Änderung, damit beim Schließen der Seite nichts fehlt.
+  // Ergebnis eines Übungsspiels sichern (ohne einzelne Würfe, zählt nicht in den Schnitt)
+  function saveMode() {
+    var e = ev(), m = M.MODES[cfg.mode], ok = true;
+    if (!e.won) store.removeGame(match.id);
+    else {
+      var sts = players.map(function (p, i) { return i === cur && !match.fin ? e.st : p.st; }), w = M.leader(cfg.mode, sts), res = {};
+      players.forEach(function (p, i) { if (!m.low || sts[i].win) res[p.id] = m.score(sts[i]); });
+      ok = store.upsertGame({ id: match.id, ts: match.ts, mode: cfg.mode, pl: players.map(function (p) { return p.id; }), turns: [], res: res, done: true, w: players.length > 1 && w >= 0 ? players[w].id : null });
+    }
+    $('saveErr').classList.toggle('hidden', ok && ls !== memStore);
+  }
   function saveGame() {
+    if (cfg.mode && match) { saveMode(); return; }
     if (!gameLog) return;
     var won = ev().won, g = {}, k; for (k in gameLog) g[k] = gameLog[k];
     g.turns = turn.darts.length ? gameLog.turns.concat([turnRecord(players[cur], turn, ev().bust)]) : gameLog.turns;
@@ -425,14 +515,21 @@
   }
   $('btnNew').onclick = function () {
     if (phase === 'game') {
-      if (!(ev().won && afterLeg(players[cur]).all) && !confirm('Spiel abbrechen? Bisherige Würfe bleiben in der Statistik.')) return;
-      saveGame(); gameLog = null; cloudSync(true);
+      saveGame(); saveOpen(); gameLog = null; cloudSync(true);
     }
     det.want = 0; det.scan = false; stopListen(); hideTalk(); show('setup');
   };
 
   function mustDouble() { return SD.needsDouble(cfg, players[cur] && players[cur].id); }
-  function ev() { return C.evaluateTurn(turn.start, turn.darts, mustDouble()); }
+  function others() { return players.filter(function (p, i) { return i !== cur; }).map(function (p) { return p.st; }); }
+  function ev() {
+    if (cfg.mode && players[cur] && players[cur].st) {
+      if (match.fin) return { rem: M.MODES[cfg.mode].show(players[cur].st), st: players[cur].st, done: true, won: true, bust: false };
+      var s = M.play(cfg.mode, players[cur].st, turn.darts, others());
+      return { rem: M.MODES[cfg.mode].show(s), st: s, done: turn.darts.length > 2 || !!s.stop || !!s.win, won: !!s.win, bust: !!s.bust };
+    }
+    return evX(); }
+  function evX() { return C.evaluateTurn(turn.start, turn.darts, mustDouble()); }
 
   var lastBig = { id: null, val: null }, lastDarts = 0;
   function tween(el, from, to) {
@@ -449,6 +546,7 @@
   function slotClass(d) { return d.m === 0 ? 'miss' : d.n === 25 ? 'bull' : d.m === 3 ? 't3' : d.m === 2 ? 'd2' : ''; }
 
   function render() {
+    if (cfg.mode) { renderMode(); renderTurn(ev(), players[cur]); saveGame(); saveOpen(); return; }
     var e = ev(), p = players[cur], prev = lastBig;
     var sub = e.done ? (e.won ? 'Gewonnen' : stream && $('autoNext').checked ? 'Pfeile ziehen' : 'Pfeile ziehen, dann „Weiter“') : 'Wurf ' + (turn.darts.length + 1) + ' von 3';
     var co = !e.done && !e.bust ? SD.checkout(e.rem, 3 - turn.darts.length, mustDouble()) : null;
@@ -463,7 +561,9 @@
     if (prev.id === p.id && prev.val != null && prev.val !== e.rem) tween($('bigRem'), prev.val, e.rem);
     if (prev.id !== p.id || prev.val !== e.rem) $('sr').textContent = p.name + ', Rest ' + e.rem;
     lastBig = { id: p.id, val: e.rem };
-
+    renderTurn(e, p); saveGame(); saveOpen();
+  }
+  function renderTurn(e, p) {
     var chips = '', added = turn.darts.length > lastDarts ? turn.darts.length - 1 : -1;
     for (var i = 0; i < 3; i++) {
       var d = turn.darts[i];
@@ -477,14 +577,42 @@
     $('chips').innerHTML = chips;
     var m = $('turnMsg'), win = e.won ? afterLeg(p) : null;
     m.className = 'turnmsg hidden';
-    if (e.done) {
+    if (cfg.mode) modeMsg(m, e, p);
+    else if (e.done) {
       if (e.won) { m.classList.remove('hidden'); m.classList.add('win'); m.textContent = p.name + ' gewinnt' + (!multi() ? '' : win.all ? ' das Spiel' : win.set ? ' den Satz' : ' das Leg') + '. Finish mit ' + turn.start + ' Punkten.'; }
       else if (e.bust) { m.classList.remove('hidden'); m.classList.add('bust'); m.textContent = 'Überworfen: Diese Runde zählt nicht, der Rest bleibt bei ' + turn.start + '.'; }
     }
     $('nextLabel').textContent = !win ? 'Weiter' : win.all ? 'Neues Spiel' : win.set ? 'Nächster Satz' : 'Nächstes Leg';
     $('btnAdd').disabled = e.done;
     $('btnScan').disabled = e.done || !!det.want || det.scan;
-    saveGame();
+  }
+  // Spielstand der Übungsspiele
+  function modePts(e) { return M.MODES[cfg.mode].out || cfg.mode === 'count' ? turn.darts.reduce(function (a, d) { return a + d.pts; }, 0) : e.st.good || 0; }
+  function renderMode() {
+    var m = M.MODES[cfg.mode], e = ev(), sum = m.out || cfg.mode === 'count';
+    $('board').innerHTML = '<div class="score" role="table" aria-label="Spielstand"><div class="srow shead" role="row"><span role="columnheader">' + m.name + '</span><span role="columnheader">' + (sum ? 'Aufnahme' : 'Treffer') + '</span><span role="columnheader">' + m.col + '</span></div>' +
+      players.map(function (pl, i) {
+        var on = i === cur && !match.fin, st = on ? e.st : pl.st, goal = on && !e.done ? m.goal(st) : '';
+        var co = on && m.out && !e.done ? SD.checkout(st.rem, Math.min(3 - turn.darts.length, st.left), true) : null;
+        return '<div class="srow' + (on ? ' on' : '') + '" role="row"' + (on ? ' aria-current="true"' : '') + '><span class="sname" role="cell"><b>' + esc(pl.name) + '</b><small class="info">' + (pl.st.over && !on ? 'Fertig' + (m.out ? ', höchstes Finish ' + (st.best || '–') : '') : m.info(st)) + '</small></span>' +
+          '<span class="spts' + (on && e.bust ? ' bust' : '') + '" role="cell">' + (on ? (e.bust ? 'Bust' : turn.darts.length ? modePts(e) : '–') : pl.last == null ? '–' : pl.last) + '</span><span class="srest" role="cell">' + (m.out && pl.st.over && !on ? st.best || '–' : m.show(st)) + '</span>' +
+          (goal || co ? '<span class="goal" role="cell">' + goal + (co ? (goal ? ': ' : '') + co.join(' ') : '') + '</span>' : '') + '</div>';
+      }).join('') + '</div>';
+    if (lastBig.id !== players[cur].id || lastBig.val !== e.rem) $('sr').textContent = players[cur].name + ', ' + m.col + ' ' + e.rem + '. ' + (e.done ? '' : m.goal(e.st));
+    lastBig = { id: players[cur].id, val: e.rem };
+  }
+  function modeMsg(el, e, p) {
+    var m = M.MODES[cfg.mode], t = '', cls = '';
+    if (e.won) {
+      cls = 'win';
+      var sts = players.map(function (q, i) { return i === cur && !match.fin ? e.st : q.st; }), w = M.leader(cfg.mode, sts);
+      if (players.length > 1) t = w < 0 ? 'Unentschieden.' : players[w].name + ' gewinnt' + (e.st.win && cfg.mode === 'shanghai' ? ' mit einem Shanghai' : '') + '.';
+      else t = m.low ? 'Geschafft mit ' + m.score(sts[0]) + ' Darts.' : m.out ? (m.score(sts[0]) ? 'Fertig. Höchstes Finish: ' + m.score(sts[0]) + '.' : 'Fertig, diesmal ohne Finish.') : 'Fertig mit ' + m.score(sts[0]) + ' Punkten.';
+      var old = store.games().filter(function (g) { return g.mode === cfg.mode && g.id !== match.id && g.res && g.res[players[0].id] != null; }).map(function (g) { return g.res[players[0].id]; });
+      if (players.length === 1 && old.length) { var b = Math[m.low ? 'min' : 'max'].apply(null, old), v = m.score(sts[0]); t += (m.low ? v < b : v > b) ? ' Neuer Bestwert, vorher ' + b + '.' : ' Bestwert: ' + b + '.'; }
+    } else if (e.bust) { cls = 'bust'; t = 'Überworfen: Diese Aufnahme zählt nicht.'; }
+    else if (e.st.hit) { cls = 'win'; t = e.st.t + ' ausgemacht.'; }
+    if (t) { el.className = 'turnmsg ' + cls; el.textContent = t; }
   }
   $('chips').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('slot')) { e.preventDefault(); e.target.click(); } });
   $('chips').onclick = function (e) {
@@ -537,9 +665,10 @@
     turn.darts.push(d); render();
     var e = ev();
     var legOnly = e.won && !afterLeg(players[cur]).all;
-    var c = $('talk').checked && !legOnly ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won || e.bust ? { text: e.won ? 'Gewonnen!' : 'Überworfen!', clip: [e.won ? 'Gewonnen!' : 'Überworfen!'] } : String(d.pts);
+    var c = $('talk').checked && !legOnly ? cfg.mode ? null : X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won || e.bust ? { text: e.won ? 'Gewonnen!' : 'Überworfen!', clip: [e.won ? 'Gewonnen!' : 'Überworfen!'] } : String(d.pts);
     if (legOnly) basis = { text: (afterLeg(players[cur]).set ? 'Satz' : 'Leg') + ' für ' + players[cur].name + '!' };
     before = (before || []).map(String); if (how) before.unshift({ text: how });
+    if (cfg.mode && e.st.hit) basis = { text: 'Geschafft!' };
     if (c) c.clip = ownVoice(c.clip, players[cur].name);
     // „Überworfen“ und „Gewonnen“ stecken schon im Kommentar
     say(before.concat(!c ? [basis] : e.won || e.bust ? [c] : [basis, c]), listenSoon);
@@ -597,15 +726,21 @@
     }
     // auch eine unvollständige Runde (z. B. weniger als 3 Pfeile) lässt sich beenden
     history.push({ players: JSON.parse(JSON.stringify(players)), cur: cur, start: turn.start, darts: turn.darts.slice(), tl: gameLog ? gameLog.turns.length : 0, log: gameLog, match: match });
-    if (e.won) saveGame();
+    if (cfg.mode) {
+      var q = players[cur], n = players.length, i = 0;
+      q.last = e.bust ? 0 : modePts(e); q.st = M.finish(cfg.mode, e.st, had);
+      do { cur = (cur + 1) % n; i++; } while (players[cur].st.over && i < n);
+      if (players[cur].st.over) match = Object.assign({}, match, { fin: true });
+    } else if (e.won) saveGame();
     else if (gameLog) { gameLog.turns.push(turnRecord(players[cur], turn, e.bust)); }
     var p = players[cur];
-    p.rem = e.rem; p.darts += turn.darts.length; p.pts += e.bust ? 0 : turn.start - e.rem; p.last = e.bust ? 0 : turn.start - e.rem;
-    if (e.won) { nextLeg(); cloudSync(true); } else cur = (cur + 1) % players.length;
-    turn = { start: players[cur].rem, darts: [] };
+    if (!cfg.mode) { p.rem = e.rem; p.darts += turn.darts.length; p.pts += e.bust ? 0 : turn.start - e.rem; p.last = e.bust ? 0 : turn.start - e.rem;
+    if (e.won) { nextLeg(); cloudSync(true); } else cur = (cur + 1) % players.length; }
+    turn = { start: cfg.mode ? 0 : players[cur].rem, darts: [] };
     lastTip = null; det.rebase = true; det.changed = false; det.want = 0; det.scan = false;
     det.turnStart = true; clearTurnState(); hideAlt();
     render(); drawOverlay();
+    if (match.fin) { saveGame(); say({ text: 'Fertig!' }); setStatus('Fertig'); return; }
     say(e.won ? [{ text: (match.leg === 1 ? 'Satz ' + match.set : 'Leg ' + match.leg) + '.' }, turnCall()] : turnCall());
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
     if (auto && short) note('Bei ' + was.name + (had === 1 ? ' wurde nur 1 Wurf' : ' wurden nur ' + had + ' Würfe') + ' erkannt. Fehlt einer? „Zurück“ und nachtragen.');
@@ -701,6 +836,13 @@
         (st.newDarts ? statCard(fmt(st.t20Pct, 1) + ' %', 'Triple-20-Quote', st.t20 + ' von ' + st.newDarts + ' Darts') +
           statCard(st.busts, 'Überworfen', st.turns ? 'in ' + st.turns + ' Aufnahmen' : '') : '') +
         '</div>';
+    }
+    if (c.train.length) {
+      h += sec('Übungsspiele') + '<div class="panel">' + Object.keys(M.MODES).map(function (k) {
+        var m = M.MODES[k], v = c.train.filter(function (g) { return g.mode === k; }).map(function (g) { return g.res[statsPid]; });
+        if (!v.length) return '';
+        return '<div class="grow"><div class="gi"><b>' + m.name + '</b><div class="dim">' + v.length + (v.length === 1 ? ' Spiel' : ' Spiele') + ', zuletzt ' + v[v.length - 1] + '</div></div><div class="gavg"><b>' + Math[m.low ? 'min' : 'max'].apply(null, v) + '</b><span>' + (m.low ? 'Darts' : m.out ? 'Finish' : 'Bestwert') + '</span></div></div>';
+      }).join('') + '</div>';
     }
     return h || emptyHtml(c);
   }
@@ -855,8 +997,8 @@
     var list = store.players(), body = $('statsBody');
     tipHide();
     if (!list.length) { body.innerHTML = '<p class="hint">Noch keine Spieler. Lege auf dem Startbildschirm Spieler an und spiele ein Spiel, dann erscheinen hier die Statistiken.</p>'; return; }
-    var games = SD.filterGames(store.games(), statsPeriod), st = SD.computeStats(games, statsPid), pl = list.filter(function (p) { return p.id === statsPid; })[0];
-    var c = { list: list, games: games, st: st, pl: pl, all: SD.merge(st, statsPeriod === 'all' ? store.legacy(statsPid) : null) };
+    var every = SD.filterGames(store.games(), statsPeriod), games = every.filter(function (g) { return !g.mode; }), st = SD.computeStats(games, statsPid), pl = list.filter(function (p) { return p.id === statsPid; })[0];
+    var c = { train: every.filter(function (g) { return g.mode && M.MODES[g.mode] && g.res && g.res[statsPid] != null; }), list: list, games: games, st: st, pl: pl, all: SD.merge(st, statsPeriod === 'all' ? store.legacy(statsPid) : null) };
     var me = store.me(), ordered = list.slice().sort(function (a, b) { return (b.id === me) - (a.id === me); });
     var h = '<div class="plist scroll">' + ordered.map(function (p) { return '<button class="pchip' + (p.id === statsPid ? ' on' : '') + '" data-pid="' + p.id + '" aria-pressed="' + (p.id === statsPid) + '">' + (p.id === statsPid ? '<b>' + ic('check') + '</b>' : '') + esc(p.name) + (p.id === me ? '<small>Ich</small>' : '') + '</button>'; }).join('') + '</div>' +
       '<div class="period">' + seg('period', PERIODS, statsPeriod, 'Zeitraum') + '</div>' +
@@ -1056,9 +1198,9 @@
     if (ds.tab) { statsTab = ds.tab; renderStats(); return keepTabsInView(); }
     if (ds.hmode) { heatMode = ds.hmode; return renderStats(); }
     if (ds.hpos != null) { heatPos = +ds.hpos; return renderStats(); }
-    if (ds.gwin) { store.setWinner(ds.gwin, ds.wpid); return renderStats(); }
+    if (ds.gwin) { store.dropOpen(ds.gwin); store.setWinner(ds.gwin, ds.wpid); return renderStats(); }
     if (ds.gdel) {
-      if (confirm('Dieses Spiel löschen? Es fließt dann nicht mehr in die Statistik ein.')) { store.removeGame(ds.gdel); renderStats(); }
+      if (confirm('Dieses Spiel löschen? Es fließt dann nicht mehr in die Statistik ein.')) { store.dropOpen(ds.gdel); store.removeGame(ds.gdel); renderStats(); }
       return;
     }
     if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');

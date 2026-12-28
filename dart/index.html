@@ -68,6 +68,7 @@
 
 <main>
   <section id="setup">
+    <div id="openBox" class="block hidden"></div>
     <div class="block">
       <h2>Spieler</h2>
       <div id="plist" class="plist"></div>
@@ -80,9 +81,17 @@
     <div class="block">
       <h2>Spiel</h2>
       <input type="hidden" id="startScore" value="501">
-      <div id="startSeg" class="segmented" role="group" aria-label="Startpunkte">
-        <button data-v="301" aria-pressed="false">301</button><button data-v="501" class="on" aria-pressed="true">501</button><button data-v="701" aria-pressed="false">701</button>
+      <div id="startSeg" class="segmented start" role="group" aria-label="Startpunkte">
+        <button data-v="301" aria-pressed="false">301</button><button data-v="501" class="on" aria-pressed="true">501</button><button data-v="701" aria-pressed="false">701</button><button id="customBtn" aria-pressed="false" aria-expanded="false" aria-controls="customBox">Custom</button>
       </div>
+      <p id="pickInfo" class="pickinfo hidden" aria-live="polite"></p>
+      <div id="customBox" class="custom hidden">
+        <h3>Andere Startzahl</h3>
+        <div id="startMore" class="plist"></div>
+        <label class="own" for="ownStart">Eigene Zahl<input type="number" id="ownStart" inputmode="numeric" min="2" max="9999" placeholder="z. B. 80" autocomplete="off"></label>
+        <div id="modeList"></div>
+      </div>
+      <div id="x01Opts">
       <div class="steps" role="group" aria-label="Legs und Sätze">
         <div class="stepper"><span>Gewinnlegs</span><button id="legsMinus" type="button" aria-label="Weniger Gewinnlegs">−</button><output id="legsVal">1</output><button id="legsPlus" type="button" aria-label="Mehr Gewinnlegs">+</button></div>
         <div class="stepper"><span>Gewinnsätze</span><button id="setsMinus" type="button" aria-label="Weniger Gewinnsätze">−</button><output id="setsVal">1</output><button id="setsPlus" type="button" aria-label="Mehr Gewinnsätze">+</button></div>
@@ -95,6 +104,7 @@
       <div id="soutBox" class="sout hidden" role="group" aria-labelledby="soutHead">
         <p id="soutHead"><b>Single-Out für einzelne Spieler</b><small>Eingeschaltet darf der Spieler mit jedem Feld beenden</small></p>
         <div id="soutList"></div>
+      </div>
       </div>
       <label class="switch">
         <span>Automatisch weiter<small>Sind die Pfeile gezogen, ist der nächste Spieler dran</small></span>
@@ -199,6 +209,7 @@
 <div id="tip" class="tip hidden" role="status"></div>
 <script src="core.js"></script>
 <script src="stats.js"></script>
+<script src="modes.js"></script>
 <script src="charts.js"></script>
 <script src="legacy-seed.js"></script>
 <script src="extras.js"></script>

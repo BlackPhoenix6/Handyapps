@@ -37,7 +37,18 @@ assert.strictEqual(sa.wins, 1);
 assert.strictEqual(sa.c180, 2);
 assert.strictEqual(sa.highTurn, 180);
 assert.strictEqual(sa.highFinish, 21);
-assert.strictEqual(sa.bestLeg, 5);               // Spiel 1: 3 + 2 Darts
+assert.strictEqual(sa.bestLeg, 0);               // kurze Startzahlen unter 301 zählen nicht als bestes Leg
+assert.strictEqual(S.computeStats([Object.assign({}, g1, { start: 301 })], a.id).bestLeg, 5);   // 3 + 2 Darts
+// Angefangene Spiele und Übungsspiele
+{
+  const m = {}, q = S.createStore({ getItem: k => k in m ? m[k] : null, setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; } }), x = q.addPlayer('X'), y = q.addPlayer('Y');
+  for (let i = 0; i < 10; i++) q.saveOpen({ id: 'o' + i, gid: 'g' + i });
+  q.saveOpen({ id: 'o5', gid: 'neu' });
+  assert.deepStrictEqual(q.openGames().map(o => o.id), ['o5', 'o9', 'o8', 'o7', 'o6', 'o4', 'o3', 'o2']);
+  q.dropOpen('o9'); q.dropOpen('neu'); assert.strictEqual(q.openGames().length, 6);
+  q.upsertGame({ id: 'm', ts: 1, mode: 'bob', pl: [x.id, y.id], turns: [], res: { [x.id]: 40, [y.id]: 30 }, done: true, w: x.id });
+  q.removePlayer(y.id, true); assert.deepStrictEqual(q.games()[0].res, { [x.id]: 40 });
+}
 // Punkte: g1 = 80 + 21 = 101; g2 = 180 + 180 + 0 -> 461 gesamt
 assert.strictEqual(sa.points, 461);
 assert.strictEqual(sa.darts, 3 + 2 + 9);
@@ -199,7 +210,8 @@ assert.strictEqual(st.games().length, 0);
   const st = S.computeStats([g], 'a'), only = S.merge(S.computeStats([], 'a'), lg), both = S.merge(st, lg);
   assert(Math.abs(only.avg3 - 29.64) < 1e-6 && Math.abs(only.first9 - 37.58) < 1e-6 && Math.abs(only.dblPct - 8.9) < 0.01 && Math.abs(only.triPct - 6.99) < 0.01);
   assert.strictEqual(both.darts, 815 + 4); assert.strictEqual(both.games, 19); assert.strictEqual(both.wins, 12);
-  assert.strictEqual(both.dblAttempts, 146 + 2); assert.strictEqual(both.triples, 57 + 1); assert.strictEqual(both.bestLeg, 4);
+  assert.strictEqual(both.dblAttempts, 146 + 2); assert.strictEqual(both.triples, 57 + 1); assert.strictEqual(both.bestLeg, 25, '101 zählt nicht als bestes Leg');
+  assert.strictEqual(S.merge(S.computeStats([Object.assign({}, g, { start: 301 })], 'a'), lg).bestLeg, 4);
   assert(both.avg3 > 29.64 && both.avg3 < st.avg3); assert.strictEqual(st.games, 1, 'Ausgangswerte bleiben unverändert');
 }
 
@@ -213,7 +225,7 @@ assert.strictEqual(st.games().length, 0);
   assert.strictEqual(s.repairWins(), 2); assert.strictEqual(s.repairWins(), 0);
   assert.deepStrictEqual(s.games().map(g => g.w), [a.id, b.id, null, null]);
   s.setWinner('4', b.id); const sb = S.computeStats(s.games(), b.id);
-  assert.strictEqual(sb.wins, 2); assert.strictEqual(sb.highFinish, 20, 'nachgetragener Sieg zählt nicht als Finish'); assert.strictEqual(sb.bestLeg, 1);
+  assert.strictEqual(sb.wins, 2); assert.strictEqual(sb.highFinish, 20, 'nachgetragener Sieg zählt nicht als Finish'); assert.strictEqual(sb.bestLeg, 0);
 }
 
 console.log('Statistik-Tests bestanden');

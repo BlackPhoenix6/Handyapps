@@ -68,6 +68,21 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .addrow{display:flex;gap:8px;margin-top:12px}.addrow input{flex:1;min-width:0}
 .segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--s1);padding:5px;border-radius:var(--r-md)}
 .segmented button{background:transparent;font:800 30px/1 var(--display);min-height:58px;border-radius:12px;color:var(--dim)}
+.segmented.start{grid-template-columns:repeat(3,1fr) 1.35fr}
+#customBtn{font-size:22px;padding:0 4px}
+.pickinfo{margin:10px 2px 0;color:var(--dim);font-size:15px;line-height:1.4}.pickinfo b{color:var(--txt)}
+.custom{margin-top:10px;padding:14px;background:var(--s1);border-radius:var(--r-md)}
+.custom h3{margin:20px 0 8px;font:700 16px/1.3 inherit;font-size:16px}.custom h3:first-child{margin-top:0}
+.custom .pchip{min-height:48px;font:800 22px/1 var(--display)}
+.own{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}.own input{width:130px;min-width:0}
+.mode{display:block;width:100%;text-align:left;padding:12px 14px;margin-top:8px;min-height:48px;background:var(--s2);border-radius:var(--r-md);white-space:normal;font-size:17px;font-weight:600}
+.mode small{display:block;margin-top:3px;color:var(--dim);font-size:14px;font-weight:400;line-height:1.4}
+.mode.on{background:var(--accent-d);box-shadow:inset 0 0 0 2px var(--accent)}.mode.on small{color:var(--txt)}
+.ogame{padding:14px;margin-top:8px;background:var(--s1);border-radius:var(--r-md)}
+.ogame p{margin:0 0 10px;font-size:15px;color:var(--dim);line-height:1.4}.ogame p b{display:block;color:var(--txt);font-size:17px}
+.ogame .r{display:flex;gap:8px}.ogame .r .primary{flex:1}
+.sname .info{white-space:normal}
+.srow .goal{grid-column:1/-1;text-align:left;color:var(--gold);font:800 24px/1.1 var(--display);letter-spacing:.02em}
 .segmented button.on{background:var(--s3);color:var(--txt);box-shadow:inset 0 -3px 0 var(--accent)}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:14px 16px;background:var(--s1);border-radius:var(--r-md);color:var(--txt);font-size:17px}
 .switch small{display:block;color:var(--dim);font-size:13px}
