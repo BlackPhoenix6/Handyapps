@@ -13,7 +13,7 @@
   var cfg = { start: 501, dbl: true, so: [], legs: 1, sets: 1 }, match = null;
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
-  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false }, rings = null, bare = null, maskN = 1, tileB = 8;
+  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false, vt: -1, vtAt: 0, froze: false }, rings = null, bare = null, maskN = 1, tileB = 8;
   function clearTurnState() { det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; }
   var cs0 = getComputedStyle(document.documentElement);
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
@@ -513,14 +513,14 @@
   }
 
   // before: Punkte weiterer Würfe, die gerade zugleich dazukamen (Rescan)
-  function addDart(d, before) {
+  function addDart(d, before, how) {
     if (ev().done) return;
     turn.darts.push(d); render();
     var e = ev();
     var legOnly = e.won && !afterLeg(players[cur]).all;
     var c = $('talk').checked && !legOnly ? X.comment(e, turn.darts, turn.start, players[cur].name, players[cur].fun, talkCtx(e)) : null, basis = e.won || e.bust ? { text: e.won ? 'Gewonnen!' : 'Überworfen!', clip: [e.won ? 'Gewonnen!' : 'Überworfen!'] } : String(d.pts);
     if (legOnly) basis = { text: (afterLeg(players[cur]).set ? 'Satz' : 'Leg') + ' für ' + players[cur].name + '!' };
-    before = (before || []).map(String);
+    before = (before || []).map(String); if (how) before.unshift({ text: how });
     if (c) c.clip = ownVoice(c.clip, players[cur].name);
     // „Überworfen“ und „Gewonnen“ stecken schon im Kommentar
     say(before.concat(!c ? [basis] : e.won || e.bust ? [c] : [basis, c]), listenSoon);
@@ -533,7 +533,9 @@
     m.textContent = c.text; m.className = 'talk' + (/^(max|super|bull|win)$/.test(c.kind) ? ' gross' : '');
     talkTimer = setTimeout(hideTalk, 5000);
   }
-  $('btnAdd').onclick = function () { openPad('Wurf eintragen', function (d) { if (d) { hideAlt(); lastTip = null; logMissed(d); addDart(d); drawOverlay(); } }, true); };
+  $('btnAdd').onclick = function () { openPad('Wurf eintragen', function (d) { if (d) { hideAlt(); lastTip = null; logMissed(d); absorb(); addDart(d); drawOverlay(); } }, true); };
+  // Ein von Hand oder per Sprache nachgetragener Pfeil steckt meist schon: aktuelles Bild merken, damit er nicht doppelt zählt
+  function absorb() { if (!stream || !roi || det.rebase || !det.baseline) return; det.recheck = 0; det.changed = false; if (performance.now() - det.lastMotion > 400) { det.baseline = grabHi(); det.still = det.prev; } else det.rebase = true; }
 
   $('btnUndo').onclick = function () {
     det.want = 0; det.scan = false;
@@ -1149,7 +1151,7 @@
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, by: r.by, rings: rings, thr: thr, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
     shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) }); if (shots.length > 4) shots.shift();
     log.put(e);
@@ -1183,7 +1185,7 @@
       s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, nr: turn.darts.length + 1, thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
       shots.push(s); if (shots.length > 4) shots.shift();
     }
-    d.lid = s.e.id; saveFix(s, d, 'Nachgetragen');
+    d.lid = s.e.id; saveFix(s, d, heardNow ? 'Zusatz' : 'Nachgetragen', heardNow);
   }
 
   // ---------- Korrektur per Sprache ----------
@@ -1197,7 +1199,7 @@
     ls.setItem('dart.voice', '1'); listen();   // gleich hier nach dem Mikrofon fragen, nicht erst mitten im Spiel
   };
   function stopListen() { listenAgain = 0; if (rec) { var r = rec; rec = null; try { r.abort(); } catch (e) {} } $('micState').classList.add('hidden'); }
-  function listenSoon() { if ($('voice').checked && phase === 'game' && turn.darts.length) { listenAgain = 1; listen(); } }
+  function listenSoon(any) { if ($('voice').checked && phase === 'game' && (turn.darts.length || any === true)) { listenAgain = 1; listen(); } }
   function listen() {
     if (!SR) return;
     var again = listenAgain; stopListen(); listenAgain = again; listenTurn = turn;
@@ -1226,9 +1228,16 @@
     if (!key) return;   // kein „falsch“: nichts tun und nichts speichern
     if (!hit) {
       log.put({ id: logId(), ts: Date.now(), kind: 'voice', heard: texts });
-      note('Verstanden: „' + texts[0] + '“. Sage zum Beispiel „Falsch, Triple 20“.'); listenAgain = 1; return;
+      note('Verstanden: „' + texts[0] + '“. Sage zum Beispiel ' + (key.p.add ? '„Zusatz 20“.' : '„Falsch, Triple 20“.')); listenAgain = 1; return;
     }
     listenAgain = 0;
+    if (hit.p.add && listenTurn === turn) {
+      if (ev().done) { note('Diese Runde ist schon vollständig. Mit „Falsch“ änderst du einen Wurf.'); return; }
+      var nd = C.dart(hit.p.m, hit.p.n);
+      hideAlt(); lastTip = null; heardNow = texts; logMissed(nd); heardNow = null; absorb();
+      addDart(nd, null, 'Zusatz'); drawOverlay(); note('Wurf ' + turn.darts.length + ' nachgetragen: ' + nd.label + '.');
+      return;
+    }
     if (listenTurn !== turn || !turn.darts.length) { note('Die Runde ist schon vorbei. Tippe auf „Zurück“ und korrigiere dann.'); return; }
     var p = hit.p, i = p.which == null ? turn.darts.length - 1 : p.which;
     if (!turn.darts[i]) { note('Diesen Wurf gibt es in der Runde noch nicht.'); return; }
@@ -1395,7 +1404,15 @@
 
   function tick() {
     if (!stream || phase !== 'game' || !mask || !sctx || $('video').readyState < 2) return;
-    var now = performance.now(), frame = grab();
+    var now = performance.now(), v = $('video'), frame;
+    // Manche Handys halten das Kamerabild an, wenn das Mikrofon angeht. Dann weiterlaufen lassen oder das Zuhören beenden.
+    if (v.paused) v.play().catch(function () {});
+    if (v.currentTime !== det.vt) { if (det.vtAt && now - det.vtAt > 1500) { det.changed = true; det.lastMotion = now; hiN = 0; } det.vt = v.currentTime; det.vtAt = now; }
+    else if (now - det.vtAt > 1500) {
+      if (rec) { stopListen(); det.froze = true; note('Das Mikrofon hat die Kamera angehalten. Zuhören beendet, damit kein Wurf fehlt.'); }
+      setStatus('Kamerabild steht. Einen Moment…'); return;
+    }
+    frame = grab();
     drawMini();
     var tl = C.tiles(frame, mask, DW, DH, tileB);
     if (!det.prev) { det.prev = tl; det.lastMotion = now; det.rebase = true; return; }
@@ -1459,12 +1476,15 @@
     if (r.status === 'none') { setStatus('Bereit – wirf!'); return; }
     var before = det.baseline;
     det.baseline = now2; det.still = tl; det.handN = 0; det.onBoard = true; det.full = left || det.full;
-    if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. „Rescan“ tippen oder den Wurf eintragen.'); return; }
+    if (r.status === 'unsure') { logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. „Rescan“ tippen oder den Wurf eintragen.'); listenSoon(true); return; }
     var tipV = fromHi(r.tip), vx = tipV.x, vy = tipV.y, d = seen(r);
     lastTip = { x: vx, y: vy, label: d.label };
     logShot(d, r, now2, before);
     hideAlt(); addDart(d); drawOverlay();
     if (r.alt && r.margin < 1) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
+    // Zwei Würfe kurz hintereinander: den zweiten nicht mit ins neue Vergleichsbild übernehmen
+    var r2 = ev().done || !d.pos ? null : C.secondDart(now2, before, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, d.pos, r.area);
+    if (r2) { r2.by = 'Doppelwurf'; var dd = seen(r2), t2 = fromHi(r2.tip); logShot(dd, r2, now2, before); lastTip = { x: t2.x, y: t2.y, label: dd.label }; addDart(dd, [d.pts]); drawOverlay(); }
     setStatus('Falsch? Oben auf den Wurf tippen.');
   }
   function dartAt(b) { b = C.fixRing(rings, b); var d = C.scoreAt(b.x, b.y); d.x = Math.round(b.x); d.y = Math.round(b.y); return d; }

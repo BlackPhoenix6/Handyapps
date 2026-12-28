@@ -107,15 +107,18 @@
 
   // ---------- Gesprochene Korrektur ----------
   var KEY = { falsch: 1, falscher: 1, falsche: 1, nein: 1, korrektur: 1, korrigieren: 1, korrigiere: 1 };
+  // „Zusatz“ trägt einen Wurf nach, den die Kamera übersehen hat
+  var ADD = { zusatz: 1, zusatzwurf: 1, 'zusätzlich': 1, 'zusätzlicher': 1, extra: 1, dazu: 1, nachtrag: 1 };
   var NUM = { null: 0, ein: 1, eins: 1, eine: 1, einer: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, 'fünf': 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12, dreizehn: 13, vierzehn: 14, 'fünfzehn': 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20, 'fünfundzwanzig': 25, 'fünfzig': 50 };
   var MULT = { single: 1, einfach: 1, einfache: 1, double: 2, doppel: 2, doppelt: 2, doppelte: 2, dabbel: 2, triple: 3, tripel: 3, trippel: 3, dreifach: 3, dreifache: 3, dreimal: 3, t: 3, d: 2, s: 1 };
   var WHICH = { erster: 0, erste: 0, ersten: 0, zweiter: 1, zweite: 1, zweiten: 1, dritter: 2, dritte: 2, dritten: 2 };
   /* Ergebnis: null = keine Korrektur; {key:true} = nur „falsch“ gehört, Zahl fehlt;
-     {m, n, which} = neuer Wurf; {remove:true, which} = Wurf löschen. which = 0..2 oder null (letzter Wurf) */
+     add:true dabei = nach „Zusatz“ statt „falsch“, also zusätzlicher Wurf; {m, n, which} = neuer Wurf; {remove:true, which} = Wurf löschen. which = 0..2 oder null (letzter Wurf) */
   function parseCorrection(text) {
-    var w = String(text || '').toLowerCase().replace(/([a-zäöüß])(\d)/g, '$1 $2').replace(/[^a-zäöüß0-9]+/g, ' ').trim().split(' '), at = -1, i;
-    for (i = 0; i < w.length; i++) if (KEY[w[i]]) at = i;
+    var w = String(text || '').toLowerCase().replace(/([a-zäöüß])(\d)/g, '$1 $2').replace(/[^a-zäöüß0-9]+/g, ' ').trim().replace(/\bzu satz\b/g, 'zusatz').split(' '), at = -1, i, add = false;
+    for (i = 0; i < w.length; i++) if (KEY[w[i]] || ADD[w[i]]) { at = i; add = !!ADD[w[i]]; }
     if (at < 0) return null;
+    if (add) { var a = parseCorrection('falsch ' + w.slice(at + 1).join(' ')); a.add = true; a.which = null; if (a.remove) { delete a.remove; a.key = true; } return a; }
     var m = 0, n = null, which = null, bull = false, zero = false, rem = false;
     for (i = at + 1; i < w.length; i++) {
       var t = w[i], v = /^\d+$/.test(t) ? +t : Object.prototype.hasOwnProperty.call(NUM, t) ? NUM[t] : null;

@@ -1,12 +1,13 @@
 const assert = require('assert'), X = require('../extras.js'), C = require('../core.js');
-const say = t => { const r = X.parseCorrection(t); return r && (r.key ? 'key' : r.remove ? 'weg' : C.dart(r.m, r.n).label) + (r.which == null ? '' : '#' + r.which); };
+const say = t => { const r = X.parseCorrection(t); return r && (r.key ? 'key' : r.remove ? 'weg' : C.dart(r.m, r.n).label) + (r.which == null ? '' : '#' + r.which) + (r.add ? '+' : ''); };
 const L = (m, n) => C.dart(m, n).label;
 for (const [t, want] of [
   ['falsch 20', L(1, 20)], ['Falsch, Triple 20', L(3, 20)], ['falsch Tripel zwanzig', L(3, 20)], ['nein doppel sechzehn', L(2, 16)], ['Falsch T20', L(3, 20)],
   ['das war falsch, das war eine 5', L(1, 5)], ['falsch dreifach fünf', L(3, 5)], ['falsch drei', L(1, 3)], ['falsch Bull', L(2, 25)], ['falsch Bullseye', L(2, 25)],
   ['falsch single bull', L(1, 25)], ['falsch 25', L(1, 25)], ['falsch 60', L(3, 20)], ['falsch 57', L(3, 19)], ['falsch 40', L(2, 20)], ['falsch 36', 'key'], ['falsch 61', 'key'],
   ['falsch daneben', L(0, 0)], ['falsch null', L(0, 0)], ['falsch', 'key'], ['falsch kein Wurf', 'weg'], ['falsch zweiter Triple 19', L(3, 19) + '#1'], ['falsch erster 7', L(1, 7) + '#0'],
-  ['Triple 20', null], ['', null], ['60', null], ['falsch 19 nein 7', L(1, 7)]
+  ['Triple 20', null], ['', null], ['60', null], ['falsch 19 nein 7', L(1, 7)],
+  ['Zusatz 20', L(1, 20) + '+'], ['zusatz triple zwanzig', L(3, 20) + '+'], ['Zu Satz Doppel 16', L(2, 16) + '+'], ['Zusatz daneben', L(0, 0) + '+'], ['Zusatz', 'key+'], ['Zusatz Bull', L(2, 25) + '+'], ['Zusatz 5 falsch 7', L(1, 7)], ['Zusatz20', L(1, 20) + '+']
 ]) assert.strictEqual(say(t), want, t);
 
 const D = (m, n) => C.dart(m, n), turn = (start, ds, fav, ctx) => X.event(C.evaluateTurn(start, ds, true), ds, start, fav, Object.assign({ rnd: () => 0.99 }, ctx));

@@ -15,6 +15,11 @@ for (const [name, cam] of cams.slice(0, 3)) {
     sets++; want += left.length; total += l.length; extra += Math.max(0, l.length - left.length); if (l.length === left.length) same++;
     left.forEach(d => { if (l.some(q => Math.hypot(q.x - d.x, q.y - d.y) < 8)) near++; });
   }
+  // Ein einzelner Pfeil darf nie als Doppelwurf zählen
+  for (const d of spots) {
+    const one = render(cam, [d], { light: L, jx: .8, jy: -.6 }), r = C.findDart(one, empty, dm, W, H, { H: HH }), b = C.apply(HH, r.tip.x, r.tip.y);
+    assert.strictEqual(C.secondDart(one, empty, dm, W, H, { H: HH }, { x: b.x, y: b.y, lean: r.lean }, r.area), null, 'Doppelwurf: ' + name);
+  }
   const again = render(cam, [], { light: L, gain: [.95, .96, .97], jx: 1, jy: 1 });
   assert.strictEqual(scan(again, empty, []).length, 0, 'leere Scheibe: ' + name);
   // Welches Bild ist die leere Scheibe? Auch wenn die Pfeile im älteren Bild stecken

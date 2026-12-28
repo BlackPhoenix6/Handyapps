@@ -46,7 +46,7 @@
 <div id="camwrap" class="camcol hidden">
   <div id="mini" class="mini-cam">
     <button id="miniBtn" aria-label="Kamera groß anzeigen"><canvas id="miniCv" width="320" height="320"></canvas></button>
-    <div class="mini-info"><div class="mini-top"><div id="miniHit" class="mini-hit"></div><button id="btnScan" class="ghost"><svg class="i"><use href="#i-search"/></svg>Rescan</button></div><div id="miniStatus" class="mini-status"></div><div id="micState" class="mini-status mic hidden">Hört zu: „Falsch, …“</div><button id="miniAlt" class="ghost hidden"></button></div>
+    <div class="mini-info"><div class="mini-top"><div id="miniHit" class="mini-hit"></div><button id="btnScan" class="ghost"><svg class="i"><use href="#i-search"/></svg>Rescan</button></div><div id="miniStatus" class="mini-status"></div><div id="micState" class="mini-status mic hidden">Hört zu: „Falsch …“ oder „Zusatz …“</div><button id="miniAlt" class="ghost hidden"></button></div>
   </div>
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
@@ -114,7 +114,7 @@
         <small>Aufnahmen erzeugt mit elevenlabs.io. Andere Namen als Birgit und Renate spricht die Stimme des Geräts.</small>
       </div>
       <label class="switch">
-        <span>Per Sprache korrigieren (Test)<small>Nach jedem Wurf kurz zuhören. Sage zum Beispiel „Falsch, Triple 20“. Der Browser schickt den Ton zur Erkennung meist an seinen Anbieter, bei Chrome an Google.</small></span>
+        <span>Per Sprache korrigieren (Test)<small>Nach jedem Wurf kurz zuhören. „Falsch, Triple 20“ ändert den letzten Wurf, „Zusatz 20“ trägt einen fehlenden nach. Der Browser schickt den Ton zur Erkennung meist an seinen Anbieter, bei Chrome an Google.</small></span>
         <input type="checkbox" id="voice">
       </label>
       <p id="voiceErr" class="err hidden" role="alert"></p>

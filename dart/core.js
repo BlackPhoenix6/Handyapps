@@ -678,6 +678,17 @@
     return next;
   }
 
+  // Kam zusammen mit Pfeil d (Lage {x, y, lean}, Fläche area) noch ein zweiter? Rückgabe wie findDart oder null.
+  // Streng, damit Reste vom ersten Pfeil oder sein Schatten nicht als Wurf zählen.
+  function secondDart(cur, ref, mask, w, h, opts, d, area) {
+    var m = new Uint8Array(mask), o = {}, r;
+    Object.keys(opts).forEach(function (k) { o[k] = opts[k]; });
+    o.multi = true; o.quick = true; hideDart(m, w, h, o.H, o.cam, d);
+    r = findDart(cur, ref, m, w, h, o); if (r.status !== 'changed' || r.area < 0.2 * area) return null;
+    o.quick = false; r = findDart(cur, ref, m, w, h, o);
+    return r.status === 'dart' && r.score >= 11.5 ? r : null;
+  }
+
   // Bild so umrechnen, als wäre es mit einer anderen Einmessung aufgenommen (Kamera leicht verrutscht)
   function warpImage(src, sw, sh, Hsrc, w, h, Hdst) {
     var inv = invert(Hsrc), M = [], r, c, k, out = new Uint8ClampedArray(w * h * 4);
@@ -975,7 +986,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, ringFit: ringFit, fixRing: fixRing, emptier: emptier, dartScanner: dartScanner, warpImage: warpImage, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
+    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, ringFit: ringFit, fixRing: fixRing, emptier: emptier, dartScanner: dartScanner, secondDart: secondDart, warpImage: warpImage, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;
