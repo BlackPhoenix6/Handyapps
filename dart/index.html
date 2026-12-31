@@ -168,6 +168,11 @@
     <div class="turn">
       <div id="turnMsg" class="turnmsg hidden" role="status"></div>
       <div id="chips" class="slots"></div>
+      <div id="quick" class="quick hidden" role="group" aria-label="Wurf eintippen">
+        <div class="seg" id="quickMult"><button data-m="1" class="on" aria-pressed="true">Einfach</button><button data-m="2" aria-pressed="false">Doppel</button><button data-m="3" aria-pressed="false">Dreifach</button></div>
+        <div id="quickNums" class="qnums"></div>
+        <div class="qrow"><button data-q="0">Daneben</button><button data-q="50">Bull (50)</button></div>
+      </div>
       <div class="actions">
         <div class="dock">
           <button id="btnUndo" aria-label="Zurück"><svg class="i"><use href="#i-undo"/></svg><span class="lbl">Zurück</span></button>

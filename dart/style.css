@@ -133,6 +133,11 @@ summary .chev{transition:transform .15s}details[open] summary .chev{transform:ro
 .slot small{font:600 14px/1 var(--ui);color:var(--dim)}
 .slot.t3{color:var(--gold)}.slot.d2,.slot.bull{box-shadow:inset 0 -4px 0 var(--gold)}.slot.miss{color:var(--faint)}
 .slot.empty{background:transparent;box-shadow:inset 0 0 0 2px var(--line);color:var(--faint);font-size:30px}
+/* Zahlenfeld ohne Kamera */
+.quick{margin-top:8px}.quick .seg{margin:0 0 6px}.quick .seg button{min-height:44px}
+.qnums{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.qnums button{padding:0;min-height:50px;min-width:0;font:800 24px/1 var(--display)}
+.qrow{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.qrow button{min-height:48px}
 .slot.pop{animation:pop .22s cubic-bezier(.2,1.4,.4,1)}
 @keyframes pop{from{transform:scale(.8)}to{transform:none}}
 .turnmsg{margin-top:10px;padding:12px 14px;border-radius:var(--r-md);background:var(--s2);font-weight:600}
@@ -394,3 +399,36 @@ label.chk{flex-direction:row;align-items:center;gap:10px;min-height:44px;font-si
 .gwin .pchip{min-height:44px}
 .mail{overflow-wrap:anywhere}
 #cloudHome .row{margin-top:12px}
+
+/* Ab vier Spielern: Wer gerade nicht wirft, steht in einer schmalen Zeile */
+.many .shead{display:none}
+.many .srow:not(.on){grid-template-columns:minmax(0,1fr) 48px 64px;padding:5px 16px;min-height:36px}
+.many .srow:not(.on) .sname{display:flex;align-items:baseline;gap:8px;min-width:0}
+.many .srow:not(.on) .sname b{font-size:18px;flex:0 1 auto;min-width:0}
+.many .srow:not(.on) .sname small{font-size:13px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.many .srow:not(.on) .spts{font-size:18px}.many .srow:not(.on) .srest{font-size:26px}
+.many .srow.on{padding-top:8px;padding-bottom:8px}.many .srow.on .srest{font-size:60px}
+.nocam .dock{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.many .srow.on{grid-template-columns:minmax(0,1fr) 62px 108px}
+@media (orientation:portrait){
+  /* Ohne Kamera: Tastenfeld und Würfe immer sichtbar, nur die Tabelle scrollt, wenn der Platz nicht reicht */
+  .ingame.nocam main{display:flex;flex-direction:column;overflow:hidden;padding-bottom:calc(88px + max(0px,env(safe-area-inset-bottom)))}
+  .ingame.nocam #game{flex:1;min-height:0;display:flex;flex-direction:column}
+  .ingame.nocam #board{display:block;flex:0 1 auto;min-height:90px;overflow-y:auto;border-radius:var(--r-lg)}
+  .ingame.nocam .turn{flex:none}
+  .ingame.nocam .slot{min-height:46px;padding:4px;font-size:28px}.ingame.nocam .slot small{display:none}
+  .nocam .qnums button{min-height:46px}.nocam .qrow button{min-height:46px}
+}
+@media (orientation:portrait) and (max-height:660px){
+  .ingame.nocam .slot{min-height:36px;font-size:24px}
+  .nocam .quick .seg{padding:3px}.nocam .quick .seg button,.nocam .qrow button{min-height:40px;padding-top:4px;padding-bottom:4px}.nocam .qnums button{min-height:42px}
+  .many .srow:not(.on){padding-top:3px;padding-bottom:3px;min-height:30px}.many .srow.on .srest{font-size:48px}.many .srow.on .sname b{font-size:23px}
+}
+@media (orientation:landscape) and (max-height:600px){
+  .ingame.nocam #game{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 14px;align-items:start}
+  .ingame.nocam #board{grid-column:1;margin-top:0;display:block;max-height:calc(100dvh - 140px);overflow-y:auto;border-radius:var(--r-lg)}
+  .ingame.nocam .turn{grid-column:2;margin-top:0}
+  .nocam .quick{display:grid;grid-template-columns:1.25fr 1fr;gap:6px}.nocam .quick .seg{margin:0;padding:3px}.nocam .quick .seg button,.nocam .qrow button{min-height:36px;padding:2px 4px;font-size:14px}.nocam .qrow{margin:0}
+  .nocam .qnums{grid-column:1/-1;grid-row:2}.nocam .qnums button{min-height:40px;font-size:22px}
+  .ingame.nocam .slot{min-height:34px;padding:2px;font-size:22px}
+}

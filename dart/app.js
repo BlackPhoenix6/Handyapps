@@ -557,7 +557,6 @@
           '<span class="spts' + (on && e.bust ? ' bust' : '') + '" role="cell">' + pts + '</span><span class="srest" role="cell"' + (on ? ' id="bigRem"' : '') + '>' + (on ? e.rem : pl.rem) + '</span>' + (on && co ? '<span class="fin" role="cell">Finish ' + co.join(' ') + '</span>' : '') + '</div>';
       }).join('') + '</div>';
     var onRow = $('board').querySelector('.srow.on');
-    if (prev.id !== p.id && players.length > 3 && onRow.scrollIntoView) onRow.scrollIntoView({ block: 'nearest' });
     if (prev.id === p.id && prev.val != null && prev.val !== e.rem) tween($('bigRem'), prev.val, e.rem);
     if (prev.id !== p.id || prev.val !== e.rem) $('sr').textContent = p.name + ', Rest ' + e.rem;
     lastBig = { id: p.id, val: e.rem };
@@ -583,7 +582,10 @@
       else if (e.bust) { m.classList.remove('hidden'); m.classList.add('bust'); m.textContent = 'Überworfen: Diese Runde zählt nicht, der Rest bleibt bei ' + turn.start + '.'; }
     }
     $('nextLabel').textContent = !win ? 'Weiter' : win.all ? 'Neues Spiel' : win.set ? 'Nächster Satz' : 'Nächstes Leg';
-    $('btnAdd').disabled = e.done;
+    $('btnAdd').disabled = e.done; renderQuick();
+    document.body.classList.toggle('many', players.length > 3);
+    var bo = $('board'), act = bo.querySelector('.srow.on');
+    if (act) bo.scrollTop = Math.max(0, act.offsetTop - bo.offsetTop - (bo.clientHeight - act.offsetHeight) / 2);
     $('btnScan').disabled = e.done || !!det.want || det.scan;
   }
   // Spielstand der Übungsspiele
@@ -753,6 +755,26 @@
     for (var i = 1; i <= 20; i++) h += '<button data-n="' + i + '">' + i + '</button>';
     $('padNums').innerHTML = h;
   })();
+  // Ohne Kamera bleibt das Zahlenfeld im Spiel immer offen
+  var quickM = 1;
+  (function () { var h = ''; for (var n = 1; n <= 20; n++) h += '<button data-n="' + n + '">' + n + '</button>'; $('quickNums').innerHTML = h + '<button data-q="25">25</button>'; })();
+  function setQuick(m) {
+    quickM = m;
+    [].forEach.call($('quickMult').children, function (b) { var on = +b.getAttribute('data-m') === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    renderQuick();
+  }
+  function renderQuick() {
+    var on = phase === 'game' && !stream, full = on && ev().done;
+    $('quick').classList.toggle('hidden', !on); $('btnAdd').classList.toggle('hidden', on);
+    [].forEach.call($('quick').querySelectorAll('[data-n],[data-q]'), function (b) { b.disabled = full || quickM === 3 && b.getAttribute('data-q') === '25'; });
+  }
+  $('quick').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.hasAttribute('data-m')) { setQuick(+b.getAttribute('data-m')); return; }
+    var n = b.getAttribute('data-n'), q = b.getAttribute('data-q');
+    var d = n ? C.dart(quickM, +n) : q === '25' ? C.dart(quickM, 25) : q === '50' ? C.dart(2, 25) : C.dart(0, 0);
+    hideAlt(); lastTip = null; quickM = 1; addDart(d); setQuick(1); drawOverlay();
+  };
   function openPad(title, cb, noDelete) {
     padCb = cb; padMult = 1; $('padTitle').textContent = title;
     [].forEach.call($('padMult').children, function (b) { var on = b.getAttribute('data-m') === '1'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });

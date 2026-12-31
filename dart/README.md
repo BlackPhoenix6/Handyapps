@@ -68,6 +68,9 @@ Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browse
 ## Custom und Übungsspiele
 Neben 301, 501 und 701 öffnet „Custom“ weitere Startzahlen, ein Feld für eine eigene Zahl und Übungsspiele: Bob’s 27, Doppel-Runde, Finish-Leiter, 121 Checkout, Rund um die Uhr, Shanghai, Halbieren, High Score und Cricket. Die Regeln stehen in `modes.js`. Ergebnisse von Übungsspielen erscheinen in der Statistik getrennt und ändern den Schnitt nicht. Als bestes Leg zählen nur Spiele ab 301.
 
+## Spielen ohne Kamera
+Das Zahlenfeld bleibt offen: Doppel oder Dreifach antippen, dann die Zahl. Danach springt es auf „Einfach“ zurück. Ab vier Spielern stehen die Wartenden in schmalen Zeilen.
+
 ## Licht und Hände
 Ändert sich auf einem Teil der Scheibe das Licht, passt die App das Vergleichsbild Fläche für Fläche an. Eine Hand erkennt sie daran, dass Drähte und Felder darunter verschwinden. Bleibt etwas länger als vier Sekunden ganz ruhig, geht es mit einem neuen Vergleichsbild weiter.
 
