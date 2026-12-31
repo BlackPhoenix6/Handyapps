@@ -432,3 +432,8 @@ label.chk{flex-direction:row;align-items:center;gap:10px;min-height:44px;font-si
   .nocam .qnums{grid-column:1/-1;grid-row:2}.nocam .qnums button{min-height:40px;font-size:22px}
   .ingame.nocam .slot{min-height:34px;padding:2px;font-size:22px}
 }
+
+#btnSens{min-height:36px;padding:4px 12px;margin-top:6px;font-size:13px;width:auto}
+.sensman{margin-top:8px}
+.vers .ver{display:grid;grid-template-columns:34px 1fr;gap:8px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07);color:var(--txt);font-size:15px}
+.vers .ver b{font:800 20px/1.2 var(--display);color:var(--accent)}.vers .ver small{display:block;margin-top:2px;color:var(--dim);font-size:13px}

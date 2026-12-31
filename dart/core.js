@@ -350,6 +350,128 @@
 
   // Neuen Pfeil in RGBA-Bildern finden. Schatten (alle Farben gleich stark abgedunkelt) zählen nicht.
   // Vergleichsbild Fläche für Fläche an das jetzige Licht anpassen. covered = Anteil der Flächen, deren Muster nicht mehr zu sehen ist
+  // ---------- Gelerntes Pfeilbild ----------
+  var NOSE = 3;   // ab hier gilt ein Pfeil als sicher wiedererkannt (Pfeile liegen im Schnitt bei 4)
+  // Aus echten Bildern gelernt, wie Nadel, Barrel und Umgebung um die Spitze aussehen (tools/README in barrel.js).
+  // Je Stelle vier Werte: Helligkeit, Gelbstich, Rotstich, Änderung zum Vergleichsbild.
+  var barrel = null;
+  function barrelNet() {
+    if (barrel) return barrel;
+    var B = typeof module !== 'undefined' && module.exports ? require('./barrel.js') : root.DartBarrel; if (!B) return null;
+    var s = atob(B.w), W = new Float32Array(s.length / 2);
+    for (var i = 0; i < W.length; i++) { var v = s.charCodeAt(2 * i) | s.charCodeAt(2 * i + 1) << 8; W[i] = (v > 32767 ? v - 65536 : v) * B.scale; }
+    return (barrel = { W: W, na: B.na, nc: B.nc, bias: B.bias });
+  }
+  function setBarrel(B) { barrel = null; if (typeof module !== 'undefined') Object.assign(require('./barrel.js'), B); }   // nur für Tests
+  function mmScale(b2i) { var a = apply(b2i, 0, 0), b = apply(b2i, 50, 0), c = apply(b2i, 0, 50); return (Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - a.x, c.y - a.y)) / 100; }
+  function barrelFinder(cur, ref, w, h, Hm, cam) {
+    var N = barrelNet(); if (!N || !Hm) return null;
+    var b2i = invert(Hm), mm = mmScale(b2i), c0 = apply(b2i, 0, 0), pose = poseOf(b2i, w, h, cam); if (!pose || mm < 1.1) return null;   // zu grob aufgelöst
+    var n = w * h, raw = new Float32Array(4 * n), ch = new Float32Array(4 * n), i, c, x, y, q = [], g = [1, 1, 1];
+    for (c = 0; c < 3; c++) {
+      var l = []; for (y = Math.max(0, c0.y - 120 * mm | 0); y < Math.min(h, c0.y + 120 * mm); y += 5) for (x = Math.max(0, c0.x - 120 * mm | 0); x < Math.min(w, c0.x + 120 * mm); x += 5) { i = 4 * (y * w + x); if (ref[i + c] > 50) l.push(cur[i + c] / ref[i + c]); if (!c) q.push(Math.max(cur[i], cur[i + 1], cur[i + 2])); }
+      if (l.length > 50) g[c] = median(l);
+    }
+    q.sort(function (a, b) { return a - b; }); q = q[Math.floor(q.length * 0.9)] || 255;
+    for (i = 0; i < 4 * n; i += 4) {
+      var R = cur[i], G = cur[i + 1], B = cur[i + 2], m = Math.max(R, G, B);
+      raw[i] = m / q; raw[i + 1] = (R - B) / (m + 20); raw[i + 2] = (R - G) / (m + 20);
+      raw[i + 3] = Math.min(1, Math.max(Math.abs(R - ref[i] * g[0]), Math.abs(G - ref[i + 1] * g[1]), Math.abs(B - ref[i + 2] * g[2])) / 60);
+    }
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) for (c = 0, i = 4 * (y * w + x); c < 4; c++, i++) ch[i] = (2 * raw[i] + raw[i - 4] + raw[i + 4] + raw[i - 4 * w] + raw[i + 4 * w]) / 6;
+    var z = mm / 1.7, W = N.W, na = N.na, nc = N.nc;
+    function at(x0, y0, a) {
+      var ux = Math.cos(a) * z, uy = Math.sin(a) * z, s = N.bias, k = 0;
+      for (var p = 0; p < na; p++) for (var r = 0; r < nc; r++, k += 4) {
+        var A = 2.5 * p - 14, C2 = 2 * r - 10, X = Math.round(x0 + A * ux - C2 * uy), Y = Math.round(y0 + A * uy + C2 * ux);
+        X = X < 0 ? 0 : X >= w ? w - 1 : X; Y = Y < 0 ? 0 : Y >= h ? h - 1 : Y;
+        var j = 4 * (Y * w + X); s += W[k] * ch[j] + W[k + 1] * ch[j + 1] + W[k + 2] * ch[j + 2] + W[k + 3] * ch[j + 3];
+      }
+      return s;
+    }
+    function grid(s0, rad, step, da) {
+      var o = [];
+      for (var dx = -rad; dx <= rad + 0.01; dx += step) for (var dy = -rad; dy <= rad + 0.01; dy += step) for (var k = -1; k <= 1; k++) { var X = s0.x + dx * z, Y = s0.y + dy * z; o.push({ x: X, y: Y, a: s0.a + k * da, s: at(X, Y, s0.a + k * da) }); }
+      return o.sort(function (u, v) { return v.s - u.s; });
+    }
+    function sharpen(s0) { var b = grid(s0, 3, 1, 0.07)[0]; return grid(b, 1, 0.5, 0.035)[0]; }
+    // Richtung zum Heck an einer Stelle der Scheibe
+    function dir(p, lean) { var a = pose(p.x, p.y, 0), b = pose(p.x + (lean ? lean[0] : 0) * 146, p.y + (lean ? lean[1] : 0) * 146, 146); return Math.atan2(b.y - a.y, b.x - a.x); }
+    function lean(t) {   // Neigung, die zur Richtung im Bild passt
+      var p = apply(Hm, t.x, t.y), best = 1e9, o = [0, 0];
+      for (var a = -0.4; a <= 0.41; a += 0.05) for (var b = -0.4; b <= 0.41; b += 0.05) { var d = dir(p, [a, b]) - t.a, e = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) + 0.15 * (a * a + b * b); if (e < best) { best = e; o = [a, b]; } }
+      return o;
+    }
+    return {
+      ch: ch, mm: mm, at: at, lean: lean, pose: pose,
+      near: function (seeds) {   // rund um vermutete Spitzen nachmessen
+        var l = []; seeds.forEach(function (s0) { l = l.concat(grid(s0, 24, 3, 0.14).slice(0, 4).map(function (t) { t.off = s0.off || 0; return t; })); });
+        l.sort(function (u, v) { return v.s - v.off - u.s + u.off; });
+        return l.slice(0, 14).map(function (t) { var q3 = sharpen(t); q3.off = t.off; return q3; }).sort(function (u, v) { return v.s - v.off - u.s + u.off; });
+      },
+      all: function (mask) {     // ganze Scheibe absuchen, nur wo sich etwas verändert hat
+        var l = [], st = 4 * z;
+        for (var y = 20; y < h - 20; y += st) for (var x = 20; x < w - 20; x += st) {
+          var p = apply(Hm, x, y); if (p.x * p.x + p.y * p.y > 200 * 200) continue;
+          var a = dir(p), ux = Math.cos(a) * z, uy = Math.sin(a) * z, hit = 0;
+          for (var k = 14; k < 56; k += 6) { var X = Math.round(x + k * ux), Y = Math.round(y + k * uy); if (X >= 0 && Y >= 0 && X < w && Y < h && (!mask || mask[Y * w + X]) && ch[4 * (Y * w + X) + 3] > 0.3) hit++; }
+          if (hit < 3) continue;
+          for (k = -2; k <= 2; k++) { var s = at(x, y, a + 0.13 * k); if (s > 0) l.push({ x: x, y: y, a: a + 0.13 * k, s: s }); }
+        }
+        l.sort(function (u, v) { return v.s - u.s; });
+        var top = []; l.forEach(function (q2) { if (top.length < 14 && top.every(function (t) { return Math.hypot(t.x - q2.x, t.y - q2.y) > 7 * z; })) top.push(q2); });
+        var fine = top.map(sharpen).sort(function (u, v) { return v.s - u.s; }), out = [];
+        // Ein Pfeil bleibt übrig: Nachbarn auf derselben Achse sind derselbe Pfeil
+        fine.forEach(function (f) {
+          if (out.every(function (t) { var dx = f.x - t.x, dy = f.y - t.y, u = dx * Math.cos(t.a) + dy * Math.sin(t.a), v = Math.abs(dy * Math.cos(t.a) - dx * Math.sin(t.a)); return Math.hypot(dx, dy) > 9 * z && !(v < 8 * z && u > -75 * z && u < 110 * z); })) out.push(f);
+        });
+        return out;
+      }
+    };
+  }
+
+  // Vergleichsbild ortsweise auf das aktuelle Bild schieben (Handy leicht gedreht oder gekippt).
+  // Rückgabe: ref selbst, wenn schon alles passt, sonst ein umgerechnetes Bild.
+  function settle(cur, ref, w, h, Hm) {
+    var b2i = invert(Hm), mm = mmScale(b2i), n = w * h, a = new Float32Array(n), b = new Float32Array(n), i, pts = [], B = Math.round(24 * mm);
+    for (i = 0; i < n; i++) { a[i] = cur[4 * i] + cur[4 * i + 1] + cur[4 * i + 2]; b[i] = ref[4 * i] + ref[4 * i + 1] + ref[4 * i + 2]; }
+    function stat(q, x, y) { var s = 0, s2 = 0, k = 0; for (var v = -B; v <= B; v += 3) for (var u = -B; u <= B; u += 3) { var t = q[(y + v) * w + x + u]; s += t; s2 += t * t; k++; } s /= k; return [s, Math.sqrt(Math.max(1, s2 / k - s * s))]; }
+    for (var gy = -2; gy <= 2; gy++) for (var gx = -2; gx <= 2; gx++) {
+      var c = apply(b2i, gx * 62, gy * 62), x = Math.round(c.x), y = Math.round(c.y), M = 11, best = null, zero = 0;
+      if (gx * gx + gy * gy > 6 || x < B + M || y < B + M || x >= w - B - M || y >= h - B - M) continue;
+      var sa = stat(a, x, y), sb = stat(b, x, y);
+      for (var sy = -10; sy <= 10; sy++) for (var sx = -10; sx <= 10; sx++) {
+        var e = 0, k = 0;
+        for (var v = -B; v <= B; v += 3) for (var u = -B; u <= B; u += 3) { var d = Math.abs((a[(y + v) * w + x + u] - sa[0]) / sa[1] - (b[(y + v + sy) * w + x + u + sx] - sb[0]) / sb[1]); e += d < 0.8 ? d : 0.8; k++; }
+        e /= k; if (!sx && !sy) zero = e; if (!best || e < best[0]) best = [e, sx, sy];
+      }
+      if (best[0] < 0.45 && Math.abs(best[1]) < 10 && Math.abs(best[2]) < 10) pts.push([x, y, best[1], best[2], best[0]]);
+    }
+    if (pts.length < 7 || !pts.some(function (p) { return Math.hypot(p[2], p[3]) >= 1.5; })) return ref;
+    var cx = w / 2, use = pts, fx, fy;
+    function row(p) { var X = (p[0] - cx) / cx, Y = (p[1] - h / 2) / cx; return [1, X, Y, X * Y]; }
+    function fit(k) {
+      var A = [0, 1, 2, 3].map(function () { return [0, 0, 0, 0]; }), z = [0, 0, 0, 0];
+      use.forEach(function (p) { var r = row(p); for (var i2 = 0; i2 < 4; i2++) { z[i2] += r[i2] * p[k]; for (var j = 0; j < 4; j++) A[i2][j] += r[i2] * r[j]; } });
+      for (var i3 = 0; i3 < 4; i3++) A[i3][i3] += 0.05; return solve(A, z);
+    }
+    function val(f, p) { var r = row(p); return f[0] + f[1] * r[1] + f[2] * r[2] + f[3] * r[3]; }
+    for (var it = 0; it < 3; it++) {
+      fx = fit(2); fy = fit(3); if (!fx || !fy) return ref;
+      var err = pts.map(function (p) { return [Math.hypot(p[2] - val(fx, p), p[3] - val(fy, p)), p]; }).sort(function (u, v) { return u[0] - v[0]; });
+      use = err.filter(function (q, k) { return k < 7 || q[0] < 2; }).map(function (q) { return q[1]; });
+    }
+    if (use.length < 0.6 * pts.length) return ref;
+    var out = new Uint8ClampedArray(4 * n);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var p2 = [x, y], X2 = Math.max(0, Math.min(w - 1.001, x + val(fx, p2))), Y2 = Math.max(0, Math.min(h - 1.001, y + val(fy, p2)));
+      var x1 = X2 | 0, y1 = Y2 | 0, u1 = X2 - x1, v1 = Y2 - y1, j1 = 4 * (y1 * w + x1), o1 = 4 * (y * w + x);
+      for (var c3 = 0; c3 < 3; c3++) out[o1 + c3] = (ref[j1 + c3] * (1 - u1) + ref[j1 + 4 + c3] * u1) * (1 - v1) + (ref[j1 + 4 * w + c3] * (1 - u1) + ref[j1 + 4 * w + 4 + c3] * u1) * v1;
+      out[o1 + 3] = 255;
+    }
+    return out;
+  }
+
   function relight(cur, ref, mask, w, h, pxmm) {
     var B = Math.max(12, Math.round(30 * pxmm)), W = Math.ceil(w / B), Hh = Math.ceil(h / B), g = [], bad = 0, all = 0, x, y, c, i, j, k;
     for (y = 0; y < Hh; y++) for (x = 0; x < W; x++) {
@@ -392,7 +514,50 @@
 
   // opts: thr, H (Bild -> mm). Rückgabe: {status:'none'|'shadow'|'hand'|'unsure'|'dart', tip}
   // Erst normal suchen. Ohne klaren Fund: Hand oder nur anderes Licht? Unter einer Hand verschwinden Drähte und Felder, bei anderem Licht bleiben sie sichtbar
+  // Wie hell ist die Scheibe im Bild? (helle Felder, 0..255)
+  function boardLight(img, w, h, Hm) {
+    var b2i = invert(Hm), mm = mmScale(b2i), c = apply(b2i, 0, 0), q = [], R = 120 * mm;
+    for (var y = Math.max(0, c.y - R | 0); y < Math.min(h, c.y + R); y += 5) for (var x = Math.max(0, c.x - R | 0); x < Math.min(w, c.x + R); x += 5) { var i = 4 * (y * w + x); q.push(Math.max(img[i], img[i + 1], img[i + 2])); }
+    q.sort(function (a, b) { return a - b; }); return q[Math.floor(q.length * 0.9)] || 255;
+  }
+  // Dunkle Bilder auf Tageslicht-Helligkeit bringen; je stärker verstärkt wird, desto mehr glätten (Rauschen)
+  function brighten(img, w, h, k) {
+    var out = new Uint8ClampedArray(img.length), W4 = 4 * w, side = k > 1.5 ? (k > 2.2 ? 1 : 0.6) : 0, sum = 1 + 4 * side;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) for (var c = 0, i = 4 * (y * w + x); c < 4; c++, i++) {
+      if (c === 3) { out[i] = 255; continue; }
+      out[i] = side && x && y && x < w - 1 && y < h - 1 ? k * (img[i] + side * (img[i - 4] + img[i + 4] + img[i - W4] + img[i + W4])) / sum : k * img[i];
+    }
+    return out;
+  }
+  function daylight(cur, ref, w, h, Hm) {
+    var q = boardLight(cur, w, h, Hm); if (q >= 120 || q < 12) return null;
+    var k = Math.min(5, 145 / q); return { cur: brighten(cur, w, h, k), ref: brighten(ref, w, h, k), k: k };
+  }
   function findDart(cur, ref, mask, w, h, opts) {
+    var lit = opts && opts.H && !opts.lit ? daylight(cur, ref, w, h, opts.H) : null; if (lit) { cur = lit.cur; ref = lit.ref; }
+    var used = { ref: ref }, r = seekDart(cur, ref, mask, w, h, opts, used), o = opts || {};
+    return !o.H || o.quick || r.status === 'hand' || !r.cands ? r : aim(r, cur, used.ref, mask, w, h, o);
+  }
+  // Fundstelle mit dem gelernten Pfeilbild nachmessen. Passt es nicht (andere Pfeile), bleibt das bisherige Ergebnis.
+  function aim(r, cur, ref, mask, w, h, o) {
+    var F = barrelFinder(cur, ref, w, h, o.H, o.cam); if (!F) return r;
+    var LEN = 146, z = F.mm / 1.7, PULL = 0.15;
+    function free(t) { var k = 0; for (var d = 10; d <= 50; d += 10) { var X = Math.round(t.x + d * z * Math.cos(t.a)), Y = Math.round(t.y + d * z * Math.sin(t.a)); if (X < 0 || Y < 0 || X >= w || Y >= h || mask[Y * w + X]) k++; } return k >= 4; }
+    var seeds = r.cands.slice(0, 5).map(function (c) { var a = F.pose(c[1], c[2], 0), b = F.pose(c[1] + c[3] * LEN, c[2] + c[4] * LEN, LEN); return { x: a.x, y: a.y, a: Math.atan2(b.y - a.y, b.x - a.x), off: PULL * Math.min(12, r.cands[0][0] - c[0]) }; });   // off: Rückstand in der bisherigen Suche
+    var l = F.near(seeds).filter(free);
+    if (!l.length || l[0].s < NOSE) l = l.concat(F.all(mask).filter(free).map(function (t) { t.off = 1; return t; })).sort(function (u, v) { return v.s - v.off - u.s + u.off; });
+    var B = l[0]; r.nose = B ? B.s : 0;
+    if (!B || B.s < NOSE) return r;
+    function field(t) { var q = fixRing(o.rings, apply(o.H, t.x, t.y)); return scoreAt(q.x, q.y).label; }
+    var lab = field(B), alt = null;
+    for (var dx = -8; dx <= 8; dx += 2) for (var dy = -8; dy <= 8; dy += 2) { var t = { x: B.x + dx * z, y: B.y + dy * z, a: B.a }; if (field(t) === lab) continue; t.s = F.at(t.x, t.y, t.a); if (!alt || t.s > alt.s) alt = t; }
+    delete r.alt; delete r.margin;
+    if (alt) { r.alt = apply(o.H, alt.x, alt.y); r.margin = B.s - alt.s; }
+    r.base = r.score; r.status = 'dart'; r.score = Math.max(r.score, 11.5 + B.s - NOSE); r.lean = F.lean(B); r.tip = { x: B.x, y: B.y };
+    var tb = apply(o.H, B.x, B.y); r.tail = F.pose(tb.x + r.lean[0] * LEN, tb.y + r.lean[1] * LEN, LEN);
+    return r;
+  }
+  function seekDart(cur, ref, mask, w, h, opts, used) {
     var r = searchDart(cur, ref, mask, w, h, opts);
     if (r.status === 'dart' || r.status === 'changed' || r.status !== 'hand' && r.status !== 'unsure' && !r.wide) return r;
     var o = opts || {}, b2i = o.H ? invert(o.H) : null, c0 = b2i && apply(b2i, 0, 0), e0 = b2i && apply(b2i, 50, 0), px = b2i ? Math.hypot(e0.x - c0.x, e0.y - c0.y) / 50 : w / 700;
@@ -400,6 +565,7 @@
     r.covered = lit.covered;
     if (r.status === 'unsure' && lit.covered > 0.12) { r.status = 'hand'; return r; }   // verdeckt mehr als jeder Pfeil
     if (lit.covered > 0.06 || r.status !== 'hand' && !r.wide) return r;
+    used.ref = lit.ref;
     var q = searchDart(cur, lit.ref, mask, w, h, opts); q.light = true; q.covered = lit.covered;
     return q;
   }
@@ -719,7 +885,11 @@
   // jeder Aufruf liefert den nächsten Pfeil {x, y, lean, r} oder null. So kann die App zwischendurch zeichnen.
   function dartScanner(cur, empty, mask, w, h, opts, known) {
     var m = new Uint8Array(mask), o = {}, first = 0;
-    Object.keys(opts).forEach(function (k) { o[k] = opts[k]; }); o.multi = true;
+    if (opts.H) {
+      var lit = daylight(cur, empty, w, h, opts.H); if (lit) { cur = lit.cur; empty = lit.ref; }
+      empty = settle(cur, empty, w, h, opts.H); o.lit = true;
+    }
+    Object.keys(opts).forEach(function (k) { o[k] = opts[k]; }); o.multi = true; o.lit = !!opts.H;
     (known || []).forEach(function (d) { hideDart(m, w, h, o.H, o.cam, d); });
     function next() {
       var r = findDart(cur, empty, m, w, h, o); next.last = r;
@@ -740,7 +910,7 @@
     o.multi = true; o.quick = true; hideDart(m, w, h, o.H, o.cam, d);
     r = findDart(cur, ref, m, w, h, o); if (r.status !== 'changed' || r.area < 0.2 * area) return null;
     o.quick = false; r = findDart(cur, ref, m, w, h, o);
-    return r.status === 'dart' && r.score >= 11.5 ? r : null;
+    return r.status === 'dart' && ((r.base == null ? r.score : r.base) >= 11.5 || r.nose >= 4.2) ? r : null;
   }
 
   // Bild so umrechnen, als wäre es mit einer anderen Einmessung aufgenommen (Kamera leicht verrutscht)
@@ -1040,7 +1210,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, ringFit: ringFit, fixRing: fixRing, emptier: emptier, dartScanner: dartScanner, secondDart: secondDart, warpImage: warpImage, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
+    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, ringFit: ringFit, fixRing: fixRing, emptier: emptier, dartScanner: dartScanner, secondDart: secondDart, warpImage: warpImage, settle: settle, boardLight: boardLight, barrelFinder: barrelFinder, setBarrel: setBarrel, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;

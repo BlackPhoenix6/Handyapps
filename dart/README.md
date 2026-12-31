@@ -71,6 +71,12 @@ Neben 301, 501 und 701 öffnet „Custom“ weitere Startzahlen, ein Feld für e
 ## Spielen ohne Kamera
 Das Zahlenfeld bleibt offen: Doppel oder Dreifach antippen, dann die Zahl. Danach springt es auf „Einfach“ zurück. Ab vier Spielern stehen die Wartenden in schmalen Zeilen.
 
+## Wenig Licht und Empfindlichkeit
+Dunkle Bilder hellt die App vor dem Vergleich auf und legt sie genau übereinander, wenn das Handy etwas verrutscht ist. Danach misst sie die Spitze mit einem gelernten Pfeilbild nach (`barrel.js`, siehe `tools/training`). Passt es nicht, etwa bei ganz anderen Pfeilen, gilt das Ergebnis der bisherigen Suche. Die Empfindlichkeit läuft automatisch und lässt sich im Spiel unter dem Kamerafenster umstellen.
+
+## Version
+`versions.js` ist der Versionsverlauf unter Statistik → Mehr. Bei jeder Veröffentlichung kommt oben eine Zeile dazu. Die App vergleicht sie mit der Datei auf dem Server und lädt sich auf dem Startbildschirm selbst neu.
+
 ## Licht und Hände
 Ändert sich auf einem Teil der Scheibe das Licht, passt die App das Vergleichsbild Fläche für Fläche an. Eine Hand erkennt sie daran, dass Drähte und Felder darunter verschwinden. Bleibt etwas länger als vier Sekunden ganz ruhig, geht es mit einem neuen Vergleichsbild weiter.
 

@@ -35,6 +35,17 @@ for (const [name, cam] of cams.slice(0, 3)) {
   const f = C.ringFit(empty, W, H, HH);
   assert(f && f.t.concat(f.d).every(v => Math.abs(v) < .6), 'Ringe messen: ' + name + ' ' + JSON.stringify(f));
 }
+// Verdrehtes Vergleichsbild wird zurechtgerückt, gleiche Bilder bleiben unangetastet; dunkle Bilder werden aufgehellt
+{
+  const cam = cams[0][1], HH = C.calibrate(C.calTargets().map(p => cam(p.x, p.y, 0))), a = render(cam, [], { light: [.5, .4] }), t = .008;
+  const H2 = C.calibrate(C.calTargets().map(p => { const q = cam(p.x * Math.cos(t) - p.y * Math.sin(t), p.x * Math.sin(t) + p.y * Math.cos(t), 0); return { x: q.x + 4, y: q.y - 3 }; }));
+  const b = C.warpImage(a, W, H, HH, W, H, H2), dif = (u, v) => { let s = 0, n = 0; for (let y = 200; y < H - 200; y += 3) for (let x = 200; x < W - 200; x += 3) { s += Math.abs(u[4 * (y * W + x)] - v[4 * (y * W + x)]); n++; } return s / n; };
+  const c = C.settle(a, b, W, H, HH); assert(c !== b && dif(a, c) < .6 * dif(a, b), 'zurechtrücken ' + dif(a, b) + ' ' + dif(a, c));
+  assert.strictEqual(C.settle(a, a, W, H, HH), a);
+  const spot = makeDart(30, -90), one = render(cam, [spot], { light: [.5, .4] }), dark = i => i.map((v, k) => k % 4 === 3 ? 255 : v * .3), dm = C.dartMask(HH, W, H);
+  const r = C.findDart(dark(one), dark(a), dm, W, H, { H: HH }), p = r.tip && C.apply(HH, r.tip.x, r.tip.y);
+  assert(r.status === 'dart' && Math.hypot(p.x - 30, p.y + 90) < 10, 'im Dunkeln: ' + r.status + ' ' + JSON.stringify(p));
+}
 const z = C.fixRing({ t: [-1.2, 0, 0], d: [1, 0, 0] }, { x: 0, y: -98.2 });
 assert.strictEqual(C.scoreAt(z.x, z.y).label, 'T20'); assert.strictEqual(C.scoreAt(0, -98.2).label, 'S20');
 assert.deepStrictEqual(C.fixRing(null, { x: 3, y: 4 }), { x: 3, y: 4 });

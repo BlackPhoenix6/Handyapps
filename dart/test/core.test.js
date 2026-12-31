@@ -80,3 +80,6 @@ assert.strictEqual(C.detectDart(bright, ref, mask, W, Hh).status, 'none');
 }
 
 console.log('alle Tests bestanden');
+
+// Versionsverlauf: lückenlos absteigend, neueste zuerst
+{ const V = require('../versions.js'); V.forEach((v, i) => { require('assert')(v.v === V.length - i && v.text && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(v.at) && (!i || v.at <= V[i - 1].at), 'Version ' + v.v); }); }

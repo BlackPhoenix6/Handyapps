@@ -1,0 +1,42 @@
+/* Versionsverlauf, neueste zuerst (Zeiten: deutsche Zeit). Bei jeder Veröffentlichung oben eine Zeile ergänzen,
+   sonst merkt die App auf dem Handy nichts von der neuen Version. */
+(function (root) {
+var L = [
+  { v: 35, at: "2026-12-31 16:53", text: "Pfeile bei wenig Licht genauer erkennen, Rescan verbessert, Empfindlichkeit automatisch und im Spiel einstellbar, Versionsverlauf" },
+  { v: 34, at: "2026-12-31 16:33", text: "Zahlenfeld ohne Kamera immer offen, kompakte Ansicht ab vier Spielern" },
+  { v: 33, at: "2026-12-29 00:23", text: "Statistik nach mehreren Spielmodi zugleich filtern" },
+  { v: 32, at: "2026-12-29 00:17", text: "Anderes Licht nicht mehr für eine Hand halten, Statistik nach Spielmodus, allein ohne Ansage" },
+  { v: 31, at: "2026-12-28 23:41", text: "Custom-Startzahlen, neun Übungsspiele, angefangene Spiele weiterspielen" },
+  { v: 30, at: "2026-12-28 23:35", text: "Pfeile bei wackelnder Kamera nicht verlieren, Einmessen im Spiel behält den Stand" },
+  { v: 29, at: "2026-12-28 15:58", text: "Rescan als Sprachbefehl" },
+  { v: 28, at: "2026-12-28 15:55", text: "Fehlerprotokoll auf Wunsch online teilen" },
+  { v: 27, at: "2026-12-28 15:14", text: "„Zusatz“ per Sprache, Doppelwürfe und angehaltene Kamera abfangen" },
+  { v: 26, at: "2026-12-28 15:09", text: "Rescan für fehlende Pfeile, Legs und Sätze, echte Ringmaße messen" },
+  { v: 25, at: "2026-12-23 21:08", text: "Online-Speicher mit dem Firebase-Projekt des Tippspiels verbunden" },
+  { v: 24, at: "2026-12-23 20:58", text: "Online-Speicher mit Firebase (inaktiv bis zur Einrichtung)" },
+  { v: 23, at: "2026-12-23 20:49", text: "Spiele sofort speichern, Sieger nachtragen, alte Statistik eingerechnet" },
+  { v: 22, at: "2026-12-23 20:28", text: "Rauschen und flackerndes Licht blockieren die Wurferkennung nicht mehr" },
+  { v: 21, at: "2026-12-23 17:00", text: "Licht und Schatten gelten nicht mehr als Kamerabewegung" },
+  { v: 20, at: "2026-12-23 15:41", text: "Aufgenommene Stimmen für Ansage und Kommentare, eigene Frauenstimme für Birgit" },
+  { v: 19, at: "2026-12-23 15:28", text: "Mehr Kommentare, wählbare Stimme, Pfeilsuche in höherer Auflösung" },
+  { v: 18, at: "2026-12-23 14:50", text: "Kommentare, Korrektur per Sprache (Test), Fehlerprotokoll" },
+  { v: 17, at: "2026-12-23 14:42", text: "Single-Out je Spieler, Finish-Anzeige in eigener Zeile" },
+  { v: 16, at: "2026-12-23 14:18", text: "Genauere Pfeilerkennung, automatisch weiter nach dem Ziehen" },
+  { v: 15, at: "2026-12-23 13:41", text: "Pfeile in Farbe und räumlich erkennen, Spielstand oben, Kamera klein unten" },
+  { v: 14, at: "2026-12-18 00:36", text: "Warnung, wenn die Scheibe nicht mehr im Bild ist" },
+  { v: 13, at: "2026-12-18 00:34", text: "Einmess-Hinweis an die automatische Nachführung angepasst" },
+  { v: 12, at: "2026-12-18 00:31", text: "Checkout-Vorschläge bis 170" },
+  { v: 11, at: "2026-12-18 00:24", text: "Spieler „Ich“ steht in der Statistik zuerst und ist vorgewählt" },
+  { v: 10, at: "2026-12-18 00:22", text: "Realistische Scheibe mit genauen Wurfpunkten, Akzentfarbe Lila" },
+  { v: 9, at: "2026-12-18 00:18", text: "Statistik in Reiter aufgeteilt, mit Diagrammen, Zeitraum-Filter und Vergleich" },
+  { v: 8, at: "2026-12-18 00:06", text: "Spieler und Statistiken aus der alten App übernehmen" },
+  { v: 7, at: "2026-12-18 00:00", text: "Kamerabewegung erkennen und Raster nachführen, dezentes Frosted-Glass-Design" },
+  { v: 6, at: "2026-12-17 23:50", text: "Redesign (dunkel, sportlich), Schilderschrift, Review-Korrekturen" },
+  { v: 5, at: "2026-12-15 15:09", text: "README um Statistik, Heatmap und Auto-Merge ergänzt" },
+  { v: 4, at: "2026-12-15 15:07", text: "Spieler speichern, Statistiken, Heatmap; Auto-Merge-Workflow" },
+  { v: 3, at: "2026-12-15 15:02", text: "Kamera-Zoom mit automatischer Neu-Einmessung" },
+  { v: 2, at: "2026-12-15 12:30", text: "Automatische Scheibenerkennung, Knöpfe immer sichtbar (Hoch- und Querformat)" },
+  { v: 1, at: "2026-12-15 09:29", text: "Web-App mit Kamera-Erkennung für das Handy" }
+];
+if (typeof module !== 'undefined' && module.exports) module.exports = L; else root.DartVersions = L;
+})(typeof self !== 'undefined' ? self : this);

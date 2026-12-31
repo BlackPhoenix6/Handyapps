@@ -21,9 +21,10 @@
   var NUMFONT = '800 %spx "Big Shoulders Display", system-ui, sans-serif';
   var align = { ref: null, img: null, bad: 0, next: 0, lost: false, up: false };
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
-  var padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
+  var lightNow = 0, padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
   var X = window.DartExtras, log = X.createLog(window.indexedDB, 1500, 25, 12), shots = [];
+  var putRaw = log.put; log.put = function (e) { if (!e.v) e.v = VER; return putRaw(e); };   // mit welcher Version aufgezeichnet
 
   // ---------- Speicher & Spieler ----------
   var cloud = { on: !!(window.DartFirebaseConfig && window.DartCloud), ready: false, user: null, state: '', err: '', busy: null, again: 0, timer: null };
@@ -199,7 +200,27 @@
     }
     return true;
   }
-  $('sens').oninput = function () { thr = 65 - this.value; };   // rechts = empfindlicher = kleinere Schwelle
+  // Empfindlichkeit: rechts = empfindlicher = kleinere Schwelle. „Auto“ gleicht dunkle Bilder an und schaut bei Zweifeln genauer hin.
+  var sens = { auto: true, v: 30 };
+  try { sens = Object.assign(sens, JSON.parse(localStorage.getItem('dart.sens') || '{}')); } catch (e) {}
+  function setSens(save) {
+    thr = sens.auto ? 30 : 65 - sens.v;
+    [].forEach.call(document.querySelectorAll('[data-sens]'), function (b) { b.querySelector('[type=checkbox]').checked = sens.auto; b.querySelector('[type=range]').value = sens.v; b.querySelector('.sensman').classList.toggle('hidden', sens.auto); });
+    $('btnSens').textContent = 'Empfindlichkeit: ' + (sens.auto ? 'Auto' : sens.v > 36 ? 'hoch' : sens.v < 24 ? 'niedrig' : 'mittel');
+    if (save) try { localStorage.setItem('dart.sens', JSON.stringify(sens)); } catch (e) {}
+  }
+  [].forEach.call(document.querySelectorAll('[data-sens]'), function (b) {
+    b.innerHTML = '<label class="switch"><span>Automatisch<small>Die App passt sich dem Licht selbst an.</small></span><input type="checkbox"></label><div class="sensman"><label>Von Hand<input type="range" min="15" max="50" autocomplete="off"></label><p class="hint">Nach rechts sieht die App mehr. Nach links, wenn Schatten oder Flackern als Wurf gezählt werden.</p></div>';
+    b.querySelector('[type=checkbox]').onchange = function () { sens.auto = this.checked; setSens(true); };
+    b.querySelector('[type=range]').oninput = function () { sens.v = +this.value; setSens(true); };
+  });
+  setSens();
+  $('btnSens').onclick = function () {
+    $('lightInfo').textContent = !lightNow ? '' : 'Licht auf der Scheibe: ' + (lightNow > 120 ? 'gut' : lightNow > 60 ? 'wenig, das Bild wird aufgehellt' : 'sehr wenig. Eine hellere Lampe hilft hier am meisten') + '.';
+    $('sensBox').classList.remove('hidden');
+  };
+  $('sensClose').onclick = function () { $('sensBox').classList.add('hidden'); };
+  $('sensBox').addEventListener('pointerdown', function (e) { if (e.target === this) this.classList.add('hidden'); });
   renderPlayers();
 
   function show(p) {
@@ -1005,6 +1026,33 @@
     a.href = URL.createObjectURL(new Blob([JSON.stringify(obj)], { type: 'application/json' })); a.download = name + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
+  // ---------- Version ----------
+  var VERS = window.DartVersions || [], VER = VERS.length ? VERS[0].v : 0, newest = VER, checked = 0, verOpen = false;
+  function verDate(s) { return s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) + ', ' + s.slice(11) + ' Uhr'; }
+  function verHtml() {
+    var old = newest > VER;
+    return sec('Version') + '<div class="panel"><p><b>Version ' + VER + '</b> läuft auf diesem Gerät. <span class="dim">' + (old ? 'Version ' + newest + ' ist da.' : checked ? 'Das ist die neueste.' : 'Suche nach einer neueren…') + '</span></p>' +
+      '<div class="row"><button class="' + (old ? 'primary' : 'ghost') + '" data-verup="1">' + (old ? 'Jetzt aktualisieren' : 'Nach Update suchen') + '</button></div>' +
+      '<details class="vers"' + (verOpen ? ' open' : '') + '><summary><svg class="i chev"><use href="#i-next"/></svg>Versionsverlauf</summary>' + VERS.map(function (v) { return '<div class="ver"><b>' + v.v + '</b><div>' + esc(v.text) + '<small>' + verDate(v.at) + '</small></div></div>'; }).join('') + '</details></div>';
+  }
+  function renderVer() { var b = document.querySelector('[data-ver]'); if (b) { var d = b.querySelector('details'); verOpen = !!(d && d.open); b.innerHTML = verHtml(); } }
+  function checkVer() {
+    return fetch('versions.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var m = /\bv: (\d+)/.exec(t); if (!m) return; newest = +m[1]; checked = Date.now(); renderVer();
+    }).catch(function () {});
+  }
+  // Alle Dateien frisch holen und neu starten. Je Version nur ein Versuch, damit nichts in einer Schleife lädt.
+  function update(byHand) {
+    var key = 'dart.upd' + newest; try { if (!byHand && sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { if (!byHand) return; }
+    var l = [].map.call(document.querySelectorAll('script[src],link[rel=stylesheet]'), function (n) { return n.src || n.href; }).filter(function (u) { return u.indexOf(location.origin) === 0; });
+    Promise.all(l.concat(location.pathname).map(function (u) { return fetch(u, { cache: 'reload' }); })).then(function (rs) { if (rs.every(function (r) { return r.ok; })) location.reload(); }).catch(function () {});
+  }
+  function autoVer() { if (document.hidden || Date.now() - checked < 60000) return; checkVer().then(function () { if (newest > VER && phase === 'setup' && $('stats').classList.contains('hidden') && document.activeElement.tagName !== 'INPUT') update(); }); }
+  document.addEventListener('visibilitychange', autoVer);
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-verup]'); if (!b) return;
+    if (newest > VER) { b.textContent = 'Lade…'; update(true); } else { b.textContent = 'Suche…'; checkVer().then(renderVer); }
+  });
   function showLogInfo() {
     log.all().then(function (l) {
       var s = X.logSummary(l), el = $('logInfo'); if (!el) return;
@@ -1026,6 +1074,7 @@
     }).join('') + '</div>';
     h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
       '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich behält sie auch ein paar Bilder von Würfen, die stimmten. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
+    h += '<div data-ver>' + verHtml() + '</div>';
     if (cloud.on) h += sec('Online-Speicher') + '<div class="panel" data-cloud></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
       '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
@@ -1416,7 +1465,7 @@
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, auto: sens.auto ? 1 : undefined, nose: r.nose == null ? undefined : +r.nose.toFixed(1), light: Math.round(lightNow), noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
     shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) }); if (shots.length > 4) shots.shift();
     log.put(e);
@@ -1711,6 +1760,7 @@
     det.baseline = img; det.still = tl; det.free = true;   // die leere Scheibe bleibt gemerkt, damit gezogene Pfeile nicht als Wurf zählen
     setStatus('Bereit – wirf! Fehlt ein Wurf? „Rescan“ tippen.');
   }
+  function dim(t) { return lightNow ? Math.max(4, t * Math.min(1, lightNow / 130)) : t; }   // im Dunkeln ändert ein Pfeil weniger
   function tick() {
     if (!stream || phase !== 'game' || !mask || !sctx || $('video').readyState < 2) return;
     var now = performance.now(), v = $('video'), frame;
@@ -1725,14 +1775,14 @@
     drawMini();
     var tl = C.tiles(frame, mask, DW, DH, tileB);
     if (!det.prev) { det.prev = tl; det.lastMotion = now; det.rebase = true; return; }
-    var moving = isMoving(C.tileChange(tl, det.prev, 10), tl.n);
+    var moving = isMoving(C.tileChange(tl, det.prev, dim(10)), tl.n);
     det.prev = tl;
     if (det.scan) return;
     if (det.want && now > det.want) { det.want = 0; render(); setStatus('Das Bild ist zu unruhig. Handy ruhig halten und noch mal tippen.'); }
     if (moving) {
       det.recheck = 0; det.block = 0; det.lastMotion = now; det.changed = true; hiN = 0;
       // Eine Hand verdeckt mehrere Bilder lang viel mehr Fläche als ein Pfeil
-      if (det.still && C.tileChange(tl, det.still, 12) > 0.05 * tl.n) det.handN++;
+      if (det.still && C.tileChange(tl, det.still, dim(12)) > 0.05 * tl.n) det.handN++;
       // kurze Unruhe nicht anzeigen
       if (++det.moveN > 4) setStatus(handSeen() && det.onBoard ? 'Hand an der Scheibe' : 'Bewegung…');
       return;
@@ -1747,7 +1797,7 @@
         det.baseline = grabHi(); det.still = tl; det.rebase = false;
         var fine = sharpen(calPts, det.baseline);
         if (fine && maxMove(fine, calPts) > 0.4) { calPts = fine; applyCal(); saveCal(); drawOverlay(); } det.changed = false; det.handN = 0;
-        rings = C.ringFit(det.baseline, HW, HH, Hhi) || rings;
+        rings = C.ringFit(det.baseline, HW, HH, Hhi) || rings; lightNow = C.boardLight(det.baseline, HW, HH, Hhi);
         if (det.turnStart) { det.empty = det.baseline; det.turnStart = false; keepBare(det.empty); }
         setStatus('Bereit – wirf!');
       } else setStatus('Warte auf ruhiges Bild…');
@@ -1761,7 +1811,7 @@
       det.changed = true;
     }
     // Sicherheitsnetz: Steckt etwas in der Scheibe, das im Bildwechsel untergegangen ist?
-    if (!det.changed && still > 1500 && det.still && now > det.look) { det.look = now + 1500; if (C.tileChange(tl, det.still, 10) > moveLimit(tl.n)) { det.changed = true; det.still = tl; } }
+    if (!det.changed && still > 1500 && det.still && now > det.look) { det.look = now + 1500; if (C.tileChange(tl, det.still, dim(10)) > moveLimit(tl.n)) { det.changed = true; det.still = tl; } }
     if (!det.changed || still < 650 || now < det.hold) return;
     det.changed = false;
     var now2 = grabHi(), done = ev().done;
@@ -1813,7 +1863,7 @@
     hideAlt(); addDart(d); drawOverlay();
     if (r.alt && r.margin < 1) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
     // Zwei Würfe kurz hintereinander: den zweiten nicht mit ins neue Vergleichsbild übernehmen
-    var r2 = ev().done || !d.pos || r.light ? null : C.secondDart(now2, before, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, d.pos, r.area);
+    var r2 = ev().done || !d.pos || r.light ? null : C.secondDart(now2, r.ref || C.settle(now2, before, HW, HH, Hhi), dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, d.pos, r.area);
     if (r2) { r2.by = 'Doppelwurf'; var dd = seen(r2), t2 = fromHi(r2.tip); logShot(dd, r2, now2, before); lastTip = { x: t2.x, y: t2.y, label: dd.label }; addDart(dd, [d.pts]); drawOverlay(); }
     setStatus('Falsch? Oben auf den Wurf tippen.');
   }
@@ -1844,7 +1894,7 @@
   // Ein gesprochenes „Rescan“ endet ohne Fund: gleich wieder zuhören, damit „Zusatz 20“ geht
   var scanVoice = false;
   function rescan(tl) {
-    var now = grabHi(), mine = turn, refs = [det.empty, fitBare()].filter(Boolean);
+    var now = grabHi(), mine = turn, refs = [det.empty, fitBare()].filter(Boolean).map(function (r) { return C.settle(now, r, HW, HH, Hhi); });
     det.want = 0;
     function stop(text) { det.scan = false; render(); setStatus(text); if (scanVoice) { scanVoice = false; listenSoon(true); } }
     if (!refs.length) { stop('Die leere Scheibe fehlt zum Vergleich. Pfeile bitte über „Wurf“ eintragen.'); return; }
@@ -1892,7 +1942,15 @@
     }
     setTimeout(step, 30);
   }
-  function find(a, b, quick) { return C.findDart(a, b, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings, quick: !!quick }); }
+  function find(a, b, quick) {
+    function run(ref, t) { return C.findDart(a, ref, dmask, HW, HH, { thr: t, H: Hhi, cam: camHi(), rings: rings, quick: !!quick }); }
+    var r = run(b, thr); if (quick || r.status === 'dart' || r.status === 'none') return r;
+    // Zweifel: Bilder genau übereinanderlegen, dann notfalls empfindlicher hinsehen. Es zählt nur ein sicher wiedererkannter Pfeil.
+    var ref = C.settle(a, b, HW, HH, Hhi), q = ref === b ? r : run(ref, thr); q.ref = ref;
+    if (q !== r && (q.status === 'dart' && q.nose >= 3.5 || q.status === 'none' || q.status === 'shadow' && r.status !== 'dart')) { if (q.status !== 'dart') q.light = true; r = q; }
+    if (sens.auto && (r.status === 'unsure' || r.status === 'shadow')) { q = run(ref, 20); if (q.status === 'dart' && q.nose >= 3.5) { r = q; r.ref = ref; } }
+    return r;
+  }
   function handSeen() { return det.handN >= 4; }
   function autoNext() { return $('autoNext').checked; }
   try { $('autoNext').checked = localStorage.getItem('dart.auto') !== '0'; } catch (e) {}
@@ -1900,6 +1958,9 @@
   setInterval(tick, 110);
 
   show('setup');
+  autoVer();
+  // Einmal je Version vermerken, damit im Protokoll steht, was auf dem Handy läuft
+  try { if (localStorage.getItem('dart.ver') !== String(VER)) { localStorage.setItem('dart.ver', VER); log.put({ id: logId(), ts: Date.now(), kind: 'version' }); setTimeout(shareSoon, 5000); } } catch (e) {}
   // Zum Testen von außen
   startCloud();
   window.__dart = { cloud: cloud, setZoom: setZoom, get state() { return { phase: phase, players: players, turn: turn, calPts: calPts, H: H }; } };

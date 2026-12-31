@@ -46,7 +46,7 @@
 <div id="camwrap" class="camcol hidden">
   <div id="mini" class="mini-cam">
     <button id="miniBtn" aria-label="Kamera groß anzeigen"><canvas id="miniCv" width="320" height="320"></canvas></button>
-    <div class="mini-info"><div class="mini-top"><div id="miniHit" class="mini-hit"></div><button id="btnScan" class="ghost"><svg class="i"><use href="#i-search"/></svg>Rescan</button></div><div id="miniStatus" class="mini-status"></div><div id="micState" class="mini-status mic hidden">Hört zu: „Falsch …“, „Zusatz …“, „Rescan“</div><button id="miniAlt" class="ghost hidden"></button></div>
+    <div class="mini-info"><div class="mini-top"><div id="miniHit" class="mini-hit"></div><button id="btnScan" class="ghost"><svg class="i"><use href="#i-search"/></svg>Rescan</button></div><div id="miniStatus" class="mini-status"></div><div id="micState" class="mini-status mic hidden">Hört zu: „Falsch …“, „Zusatz …“, „Rescan“</div><button id="miniAlt" class="ghost hidden"></button><button id="btnSens" class="ghost">Empfindlichkeit: Auto</button></div>
   </div>
   <div class="cam">
     <video id="video" playsinline muted autoplay></video>
@@ -130,10 +130,7 @@
       <p id="voiceErr" class="err hidden" role="alert"></p>
       <details>
         <summary><svg class="i chev"><use href="#i-next"/></svg>Erkennung anpassen</summary>
-        <label>Empfindlichkeit
-          <input type="range" id="sens" min="15" max="50" value="30" autocomplete="off">
-        </label>
-        <p class="hint">Nach rechts sieht die App mehr, auch bei wenig Licht. Nach links nur, wenn Schatten oder Flackern als Wurf gezählt werden. Die Mitte passt meistens.</p>
+        <div data-sens></div>
       </details>
     </div>
 
@@ -184,6 +181,9 @@
   </section>
 </main>
 
+<div id="sensBox" class="modal hidden" role="dialog" aria-label="Empfindlichkeit">
+  <div class="sheet"><h3>Empfindlichkeit</h3><p id="lightInfo" class="hint"></p><div data-sens></div><button id="sensClose" class="primary">Fertig</button></div>
+</div>
 <div id="pad" class="modal hidden">
   <div class="sheet">
     <h3 id="padTitle">Wurf eintragen</h3>
@@ -212,6 +212,8 @@
 
 <div id="talkMsg" class="talk hidden" role="status"></div>
 <div id="tip" class="tip hidden" role="status"></div>
+<script src="versions.js"></script>
+<script src="barrel.js"></script>
 <script src="core.js"></script>
 <script src="stats.js"></script>
 <script src="modes.js"></script>
