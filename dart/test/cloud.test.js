@@ -65,14 +65,20 @@ const id = (dv, n) => dv.st.players().find(p => p.name === n).id, names = dv => 
 (async () => {
   const A = require('assert'), m = {}, ls = { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; } };
   const on = {}; let puts = 0, l = [{ id: 'a', ts: 1 }, { id: 'b', ts: 2, img: { ref: 'x' } }];
-  const s = require('../cloud.js').createLogShare(ls, { logPut: async (c, k, j) => { puts++; on[k] = j; }, logDel: async (c, ks) => { (ks || Object.keys(on)).forEach(k => delete on[k]); } }, async () => l);
+  const P = { b: { ref: 'x' }, c: { ref: 'y'.repeat(900000) } }, T = 86400000; let geholt = 0, stop = null;
+  const s = require('../cloud.js').createLogShare(ls, { logPut: async (c, k, j) => { puts++; on[k] = j; if (stop) stop(); }, logDel: async (c, ks) => { ks.forEach(k => delete on[k]); } }, async () => l, async id => { geholt++; return P[id]; });
+  l = [{ id: 'a', ts: 1 }, { id: 'b', ts: 2, pic: 1 }];
   A.strictEqual(await s.run('u1', {}), null, 'ohne Einschalten nichts hochladen');
   const code = s.start('u1').code; A(/^[0-9a-f]{32}$/.test(code)); A.strictEqual(s.start('u1').code, code);
-  await s.run('u1', {}); A.deepStrictEqual(Object.keys(on).sort(), ['i_b', 'm0']); A.strictEqual(puts, 2);
-  await s.run('u1', {}); A.strictEqual(puts, 2, 'nichts doppelt');
+  await s.run('u1', {}, { wait: true }); A.deepStrictEqual(Object.keys(on), ['m1970-01-01_0']); A.strictEqual(s.state().wait, 1, 'Bild wartet auf WLAN');
+  await s.run('u1', {}); A.deepStrictEqual(Object.keys(on).sort(), ['i_b', 'm1970-01-01_0']); A.strictEqual(puts, 2); A.deepStrictEqual(JSON.parse(on.i_b), { id: 'b', ts: 2, img: { ref: 'x' } });
+  await s.run('u1', {}); A.strictEqual(puts, 2, 'nichts doppelt'); A.strictEqual(geholt, 1, 'Bilder nicht unnötig laden');
+  l.push({ id: 'd', ts: T }); await s.run('u1', {}); A.strictEqual(puts, 3, 'nur der neue Tag');
+  l[1].fix = { to: 'T20' }; await s.run('u1', {}); A.strictEqual(puts, 4); A(/T20/.test(on.i_b), 'spätere Korrektur');
   A.strictEqual(await s.run('u2', {}), null, 'anderes Konto'); A.notStrictEqual(JSON.stringify(s.state()).indexOf(code), -1);
-  l = [{ id: 'a', ts: 1 }, { id: 'c', ts: 3, img: { ref: 'y'.repeat(900000) } }];
-  await s.run('u1', {}); A.deepStrictEqual(Object.keys(on), ['m0']); A(on.m0.length < 2000 && /"c"/.test(on.m0), 'zu großes Bild weglassen');
-  await s.stop(); A.deepStrictEqual(on, {}); A.strictEqual(s.state(), null);
+  l = [{ id: 'a', ts: 1 }, { id: 'c', ts: 3, pic: 1 }];
+  await s.run('u1', {}); A.deepStrictEqual(Object.keys(on).sort(), ['i_c', 'm1970-01-01_0']); A(on.i_c.length < 2000, 'zu großes Bild weglassen');
+  l.push({ id: 'b', ts: 4, pic: 1 }); stop = () => ls.removeItem('dart.logShare'); await s.run('u1', {}); stop = null; A(!('i_b' in on), 'beim Ausschalten nichts liegen lassen');
+  s.start('u1'); await s.run('u1', {}); await s.stop(); A.deepStrictEqual(on, {}); A.strictEqual(s.state(), null);
   console.log('Protokoll teilen: Tests bestanden');
 })().catch(e => { console.error(e); process.exit(1); });

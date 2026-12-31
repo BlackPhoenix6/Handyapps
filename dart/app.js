@@ -23,7 +23,7 @@
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var lightNow = 0, padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
-  var X = window.DartExtras, log = X.createLog(window.indexedDB, 1500, 25, 12), shots = [];
+  var X = window.DartExtras, log = X.createLog(window.indexedDB, 4000, 500, 300), shots = [];
   var putRaw = log.put; log.put = function (e) { if (!e.v) e.v = VER; return putRaw(e); };   // mit welcher Version aufgezeichnet
 
   // ---------- Speicher & Spieler ----------
@@ -1021,9 +1021,10 @@
   }
 
   // ----- Mehr: Spieleliste und Daten -----
-  function saveJson(obj, name) {
+  function saveJson(obj, name) { saveBlob(new Blob([JSON.stringify(obj)], { type: 'application/json' }), name); }
+  function saveBlob(blob, name) {
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(obj)], { type: 'application/json' })); a.download = name + new Date().toISOString().slice(0, 10) + '.json';
+    a.href = URL.createObjectURL(blob); a.download = name + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
   // ---------- Version ----------
@@ -1053,10 +1054,21 @@
     var b = e.target.closest && e.target.closest('[data-verup]'); if (!b) return;
     if (newest > VER) { b.textContent = 'Lade…'; update(true); } else { b.textContent = 'Suche…'; checkVer().then(renderVer); }
   });
+  // Datei stückweise bauen: Mit vielen Bildern passt sie nicht in einen einzigen Text
+  function saveLog() {
+    log.all().then(async function (l) {
+      var parts = ['{"v":1,"ua":' + JSON.stringify(navigator.userAgent) + ',"log":['];
+      for (var i = 0; i < l.length; i++) {
+        var e = l[i], img = e.pic ? await log.pic(e.id) : null; delete e.pic; if (img) e.img = img;
+        parts.push(new Blob([(i ? ',' : '') + JSON.stringify(e)]));
+      }
+      parts.push(']}'); saveBlob(new Blob(parts, { type: 'application/json' }), 'darts-protokoll-');
+    });
+  }
   function showLogInfo() {
     log.all().then(function (l) {
       var s = X.logSummary(l), el = $('logInfo'); if (!el) return;
-      el.textContent = s.darts || s.missed ? s.darts + ' Würfe erkannt, davon ' + s.wrong + ' korrigiert. ' + s.missed + ' nachgetragen. ' + s.images + ' Fälle mit Bildern.' : 'Noch keine Würfe mit der Kamera aufgezeichnet.';
+      el.textContent = s.darts || s.missed ? s.darts + ' Würfe erkannt, davon ' + s.wrong + ' korrigiert. ' + s.missed + ' nachgetragen. ' + s.images + (s.images === 1 ? ' Fall' : ' Fälle') + ' mit Bildern' + (s.images ? ', etwa ' + Math.ceil(s.images * 0.5) + ' MB' : '') + '.' : 'Noch keine Würfe mit der Kamera aufgezeichnet.';
     });
   }
   function tabMore(c) {
@@ -1073,7 +1085,7 @@
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
     }).join('') + '</div>';
     h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
-      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich behält sie auch ein paar Bilder von Würfen, die stimmten. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
+      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich kommt je Runde ein Wurf dazu, der stimmte. Bis zu 800 Fälle bleiben erhalten, danach fallen die ältesten weg. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
     h += '<div data-ver>' + verHtml() + '</div>';
     if (cloud.on) h += sec('Online-Speicher') + '<div class="panel" data-cloud></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
@@ -1312,8 +1324,8 @@
       return;
     }
     if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
-    else if (id === 'logSave') log.all().then(function (l) { saveJson({ v: 1, ua: navigator.userAgent, log: l }, 'darts-protokoll-'); });
-    else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(shareNow); } }
+    else if (id === 'logSave') saveLog();
+    else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(function () { shareNow(); }); } }
     else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
     else if (id === 'importBtn') { $('importFile').click(); }
     else if (id === 'renameBtn') {
@@ -1388,7 +1400,8 @@
     renderShare();
   }
   // ----- Protokoll online teilen -----
-  var share = { busy: null, err: '', timer: null, again: false };
+  var share = { busy: null, err: '', timer: null, again: false, left: 0 };
+  function leftText() { return share.left ? 'Wird hochgeladen… Noch ' + share.left + (share.left === 1 ? ' Fall' : ' Fälle') + ' mit Bildern.' : 'Wird hochgeladen…'; }
   function renderShare() {
     var p = document.querySelector('[data-logshare]'); if (!p) return;
     var s = cloud.user && cloud.share.state(); if (s && s.uid !== cloud.user.uid) s = null;
@@ -1396,16 +1409,17 @@
       : !s ? '<p class="hint">Lädt das Protokoll mit den Bildern der Scheibe und erkannten Sprachbefehlen hoch und hält es aktuell. Lesen kann es jeder, der den Code hat.</p><div class="row"><button class="ghost" data-ls="on">' + ic('up') + 'Teilen einschalten</button></div>'
       : '<p class="hint">Code zum Weitergeben:</p><p><b class="mail" id="shareCode">' + s.code + '</b></p><div class="row"><button class="ghost" data-ls="copy">Code kopieren</button><button class="ghost" data-ls="now"' + (share.busy ? ' disabled' : '') + '>' + ic('up') + 'Jetzt hochladen</button></div>' +
         '<div class="row"><button class="ghost danger" data-ls="off">' + ic('trash') + 'Teilen beenden und online löschen</button></div>' +
-        '<p class="hint" role="status">' + (share.busy ? 'Wird hochgeladen…' : s.at ? 'Hochgeladen: ' + dLong(s.at) + '. Neues folgt automatisch.' : 'Noch nicht hochgeladen.') + '</p>') +
+        '<p class="hint" role="status" id="shareLeft">' + (share.busy ? leftText() : s.at ? 'Hochgeladen: ' + dLong(s.at) + '. ' + (s.wait ? s.wait + (s.wait === 1 ? ' Fall mit Bildern wartet' : ' Fälle mit Bildern warten') + ' auf WLAN.' : 'Neues folgt automatisch.') : 'Noch nicht hochgeladen.') + '</p>') +
       (share.err ? '<p class="err" role="alert">' + esc(share.err) + '</p>' : '');
   }
-  function shareNow() {
+  function shareNow(byHand) {
     clearTimeout(share.timer); share.timer = null;
+    var net = navigator.connection, cell = !byHand && !!net && net.type === 'cellular';   // große Bilder nicht über mobile Daten schicken
     if (!cloud.user || !cloud.share.state()) return Promise.resolve();
     if (share.busy) { share.again = true; return share.busy; }
     share.err = '';
-    share.busy = cloud.share.run(cloud.user.uid, { ua: navigator.userAgent }).catch(function (er) { share.err = DartCloud.errorText(er); }).then(function () {
-      share.busy = null; renderShare(); if (share.again) { share.again = false; if (!share.err) return shareNow(); }
+    share.busy = cloud.share.run(cloud.user.uid, { ua: navigator.userAgent }, { wait: cell, step: function (n) { share.left = n; var el = $('shareLeft'); if (el) el.textContent = leftText(); } }).catch(function (er) { share.err = DartCloud.errorText(er); }).then(function () {
+      share.busy = null; share.left = 0; renderShare(); if (share.again) { share.again = false; if (!share.err) return shareNow(); }
     });
     renderShare(); return share.busy;
   }
@@ -1413,8 +1427,8 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-ls]'); if (!b) return;
     var a = b.getAttribute('data-ls');
-    if (a === 'on') { cloud.share.start(cloud.user.uid); shareNow(); }
-    else if (a === 'now') shareNow();
+    if (a === 'on') { cloud.share.start(cloud.user.uid); shareNow(true); }
+    else if (a === 'now') shareNow(true);
     else if (a === 'copy') {
       var t = $('shareCode'), sel = function () { getSelection().selectAllChildren(t); b.textContent = 'Markiert, jetzt kopieren'; };
       if (navigator.clipboard) navigator.clipboard.writeText(t.textContent).then(function () { b.textContent = 'Kopiert'; }, sel); else sel();
@@ -1446,7 +1460,7 @@
     var s = document.createElement('script'); s.src = 'vendor/firebase.js';
     s.onerror = function () { cloud.err = 'Der Online-Speicher ist gerade nicht erreichbar. Das Handy speichert weiter.'; renderCloud(); };
     s.onload = function () {
-      cloud.fb = window.DartFirebase(window.DartFirebaseConfig); cloud.sync = DartCloud.createSync(ls, cloud.fb); cloud.share = DartCloud.createLogShare(ls, cloud.fb, function () { return log.all(); });
+      cloud.fb = window.DartFirebase(window.DartFirebaseConfig); cloud.sync = DartCloud.createSync(ls, cloud.fb); cloud.share = DartCloud.createLogShare(ls, cloud.fb, function () { return log.all(); }, function (id) { return log.pic(id); });
       cloud.fb.onUser(function (u) {
         var st = cloud.sync.state();
         cloud.ready = true;
@@ -1487,7 +1501,7 @@
   }
   // Zum Vergleich auch Bilder von einem unkorrigierten Wurf je Runde behalten
   function keepGood() {
-    var s = shots.filter(function (q) { return q.e.kind === 'dart' && !q.e.fix && !q.e.img && turn.darts.some(function (d) { return d.lid === q.e.id; }); })[0];
+    var l = shots.filter(function (q) { return q.e.kind === 'dart' && !q.e.fix && !q.e.img && turn.darts.some(function (d) { return d.lid === q.e.id; }); }), s = l[Math.floor(Math.random() * l.length)];   // mal der erste, mal der dritte Pfeil
     if (s) setTimeout(function () { try { s.e.img = cropShot(s) || undefined; } catch (err) {} log.put(s.e); }, 1200);
   }
   function logFix(old, d, by) { var s = old && old.lid && shotOf(old.lid); if (s) saveFix(s, d, by, heardNow); }

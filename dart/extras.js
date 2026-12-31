@@ -146,44 +146,75 @@
 
   // ---------- Fehlerprotokoll (IndexedDB, bleibt auf dem Handy) ----------
   // maxImages = korrigierte Fälle mit Bildern, maxGood = unkorrigierte
-  function createLog(idb, maxEntries, maxImages, maxGood) {
+  // Einträge und Bilder liegen getrennt, damit die Liste auch bei vielen Bildern schnell geladen ist.
+  // Ein Eintrag mit gespeichertem Bild trägt pic: 1, das Bild selbst holt pic(id).
+  function createLog(idb, maxEntries, maxFix, maxGood) {
     var mem = {}, dbp = null;
+    function bare(e) { var o = Object.assign({}, e); delete o.img; if (e.img) o.pic = 1; return o; }
     function open() {
       if (!dbp) dbp = new Promise(function (ok) {
         try {
-          var q = idb.open('darts-log', 1);
-          q.onupgradeneeded = function () { q.result.createObjectStore('log', { keyPath: 'id' }); };
-          q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); };
+          var q = idb.open('darts-log', 2);
+          q.onupgradeneeded = function () {
+            var db = q.result, tx = q.transaction;
+            if (!db.objectStoreNames.contains('log')) db.createObjectStore('log', { keyPath: 'id' });
+            if (db.objectStoreNames.contains('img')) return;
+            var im = db.createObjectStore('img', { keyPath: 'id' });
+            tx.objectStore('log').openCursor().onsuccess = function (ev) {   // Bilder aus der alten Ablage umziehen
+              var c = ev.target.result; if (!c) return;
+              if (c.value.img) { im.put({ id: c.value.id, img: c.value.img }); c.update(bare(c.value)); }
+              c.continue();
+            };
+          };
+          q.onsuccess = function () { q.result.onversionchange = function () { q.result.close(); dbp = null; }; ok(q.result); }; q.onerror = q.onblocked = function () { ok(null); };
         } catch (e) { ok(null); }
       });
       return dbp;
     }
+    // Ergebnis: undefined ohne Datenbank, false bei einem Fehler (z. B. Speicher voll)
     function run(mode, fn) {
       return open().then(function (db) {
-        if (!db) return null;
+        if (!db) return undefined;
         return new Promise(function (ok) {
-          var tx = db.transaction('log', mode), r = fn(tx.objectStore('log'));
-          tx.oncomplete = function () { ok(r ? r.result : null); }; tx.onerror = tx.onabort = function () { ok(null); };
+          var tx = db.transaction(['log', 'img'], mode), r = fn(tx.objectStore('log'), tx.objectStore('img'));
+          tx.oncomplete = function () { ok(r ? r.result : null); }; tx.onerror = tx.onabort = function () { ok(false); };
         });
       });
     }
+    function dropPics(s, im, l) { l.forEach(function (e) { delete e.pic; s.put(e); im.delete(e.id); }); }
     var api = {
-      put: function (e) { mem[e.id] = e; return run('readwrite', function (s) { s.put(e); }); },
-      all: function () {
-        return run('readonly', function (s) { return s.getAll(); }).then(function (l) {
-          return (l || Object.keys(mem).map(function (k) { return mem[k]; })).sort(function (a, b) { return a.ts - b.ts; });
+      put: function (e) {
+        mem[e.id] = e;
+        function write() { return run('readwrite', function (s, im) { s.put(bare(e)); if (e.img) im.put({ id: e.id, img: e.img }); }); }
+        return write().then(function (r) {
+          if (r !== false || !e.img) return r;
+          // Speicher voll: die ältesten Bilder weg und noch ein Versuch, notfalls nur die Messwerte
+          return api.all().then(function (l) {
+            var p = l.filter(function (q) { return q.pic && q.id !== e.id; });
+            return run('readwrite', function (s, im) { dropPics(s, im, p.slice(0, Math.max(10, Math.ceil(p.length / 5)))); });
+          }).then(write).then(function (q) { return q === false ? run('readwrite', function (s) { var o = bare(e); delete o.pic; s.put(o); }) : q; });
         });
       },
-      clear: function () { mem = {}; return run('readwrite', function (s) { s.clear(); }); },
+      all: function () {
+        return run('readonly', function (s) { return s.getAll(); }).then(function (l) {
+          return (l || Object.keys(mem).map(function (k) { return bare(mem[k]); })).sort(function (a, b) { return a.ts - b.ts; });
+        });
+      },
+      pic: function (id) {
+        return run('readonly', function (s, im) { return im.get(id); }).then(function (r) { return r ? r.img : mem[id] && mem[id].img || null; });
+      },
+      clear: function () { mem = {}; return run('readwrite', function (s, im) { s.clear(); im.clear(); }); },
       // älteste Bilder und Einträge verwerfen, damit der Speicher nicht vollläuft
       trim: function () {
-        mem = {};
-        return api.all().then(function (l) {
-          var bad = l.filter(function (e) { return e.img && e.fix; }), good = l.filter(function (e) { return e.img && !e.fix; }),
-            noImg = bad.slice(0, Math.max(0, bad.length - maxImages)).concat(good.slice(0, Math.max(0, good.length - maxGood))), old = l.slice(0, Math.max(0, l.length - maxEntries));
-          return run('readwrite', function (s) {
-            noImg.forEach(function (e) { delete e.img; s.put(e); });
-            old.forEach(function (e) { s.delete(e.id); });
+        return open().then(function (db) {
+          if (!db) return null;
+          mem = {};
+          return api.all().then(function (l) {
+            var bad = l.filter(function (e) { return e.pic && e.fix; }), good = l.filter(function (e) { return e.pic && !e.fix; }),
+              noImg = bad.slice(0, Math.max(0, bad.length - maxFix)).concat(good.slice(0, Math.max(0, good.length - maxGood))),
+              old = l.slice(0, Math.max(0, l.length - maxEntries)).filter(function (e) { return !e.pic; });
+            if (!noImg.length && !old.length) return null;
+            return run('readwrite', function (s, im) { dropPics(s, im, noImg); old.forEach(function (e) { s.delete(e.id); }); });
           });
         });
       }
@@ -192,7 +223,7 @@
   }
   function logSummary(l) {
     var darts = l.filter(function (e) { return e.kind === 'dart'; });
-    return { darts: darts.length, wrong: darts.filter(function (e) { return e.fix && e.fix.to !== e.found; }).length, missed: l.filter(function (e) { return e.kind !== 'dart' && e.fix; }).length, images: l.filter(function (e) { return e.img; }).length };
+    return { darts: darts.length, wrong: darts.filter(function (e) { return e.fix && e.fix.to !== e.found; }).length, missed: l.filter(function (e) { return e.kind !== 'dart' && e.fix; }).length, images: l.filter(function (e) { return e.pic || e.img; }).length };
   }
 
   var api = { TALK: TALK, mood: mood, clips: clips, event: event, comment: comment, parseCorrection: parseCorrection, KEY: KEY, createLog: createLog, logSummary: logSummary };

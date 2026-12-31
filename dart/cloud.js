@@ -162,9 +162,9 @@
   }
 
   // ---------- Fehlerprotokoll teilen ----------
-  // Lädt das Protokoll unter einem zufälligen Code hoch: Messwerte in Blöcken (m0, m1 …), jeden Fall mit Bildern einzeln (i_…).
+  // Lädt das Protokoll unter einem zufälligen Code hoch: Messwerte in Blöcken je Tag (m<Tag>_0 …), jeden Fall mit Bildern einzeln (i_…).
   // Übertragen wird nur, was sich geändert hat.
-  function createLogShare(ls, fb, readAll) {
+  function createLogShare(ls, fb, readAll, readPic) {
     var KEY = 'dart.logShare';
     function state() { try { return JSON.parse(ls.getItem(KEY)); } catch (e) { return null; } }
     function save(s) { ls.setItem(KEY, JSON.stringify(s)); }
@@ -173,24 +173,35 @@
     return {
       state: state,
       start: function (uid) { var s = state(); if (!s || s.uid !== uid) { s = { code: newCode(), uid: uid, sent: {}, at: 0 }; save(s); } return s; },
-      stop: async function () { var s = state(); if (s) { await fb.logDel(s.code, null); ls.removeItem(KEY); } },
-      run: async function (uid, info) {
+      stop: async function () { var s = state(); if (s) { await fb.logDel(s.code, Object.keys(s.sent)); ls.removeItem(KEY); } },
+      // opt.wait: neue Bilder erst später schicken (mobiles Netz), opt.step(n): so viele Bilder stehen noch aus
+      run: async function (uid, info, opt) {
+        opt = opt || {};
         var s = state(); if (!s || s.uid !== uid) return null;
-        var l = await readAll(), want = {}, part = [], size = 0, n = 0, k;
-        function flush() { want['m' + n++] = JSON.stringify({ info: info, log: part }); part = []; size = 0; }
-        l.forEach(function (e) {
-          var j = JSON.stringify(e);
-          if (e.img && j.length < 890000) { want['i_' + e.id] = j; return; }
-          if (e.img) { e = Object.assign({}, e); delete e.img; j = JSON.stringify(e); }
-          if (size + j.length > 600000) flush();
-          part.push(e); size += j.length;
-        });
+        var l = await readAll(), want = {}, pics = [], part = [], size = 0, n = 0, day = '', i, j, e;
+        function flush() { if (part.length) want['m' + day + '_' + n++] = JSON.stringify({ info: info, log: part }); part = []; size = 0; }
+        async function put(k, c, body) {
+          s.sent[k] = ''; save(s);   // vorher merken, damit auch ein abgebrochener Versuch später gelöscht wird
+          await fb.logPut(s.code, k, body);
+          if (!state()) { await fb.logDel(s.code, [k]); return false; }   // inzwischen ausgeschaltet
+          s.sent[k] = c; save(s); return true;
+        }
+        for (i = 0; i < l.length; i++) {
+          e = l[i];
+          if (e.pic) { pics.push(e); want['i_' + e.id] = 1; continue; }
+          var d = new Date(e.ts).toISOString().slice(0, 10); if (d !== day) { flush(); day = d; n = 0; }
+          j = JSON.stringify(e).length; if (size + j > 600000) flush();
+          part.push(e); size += j;
+        }
         flush();
-        for (k in want) {
-          var c = sum(want[k]); if (s.sent[k] === c) continue;
-          await fb.logPut(s.code, k, want[k]);
-          if (!state()) return null;   // inzwischen ausgeschaltet
-          s.sent[k] = c; save(s);
+        for (j in want) if (want[j] !== 1) { var c = sum(want[j]); if (s.sent[j] !== c && !await put(j, c, want[j])) return null; }
+        pics = pics.map(function (q) { return { e: q, k: 'i_' + q.id, c: sum(JSON.stringify(q)) }; }).filter(function (q) { return s.sent[q.k] !== q.c; });
+        s.wait = opt.wait ? pics.length : 0;
+        if (!opt.wait) for (i = 0; i < pics.length; i++) {
+          if (opt.step) opt.step(pics.length - i);
+          var img = await readPic(pics[i].e.id); e = Object.assign({}, pics[i].e); delete e.pic;
+          var body = JSON.stringify(Object.assign({}, e, img ? { img: img } : {})); if (body.length > 890000) body = JSON.stringify(e);
+          if (!await put(pics[i].k, pics[i].c, body)) return null;
         }
         var gone = Object.keys(s.sent).filter(function (q) { return !(q in want); });
         if (gone.length) { await fb.logDel(s.code, gone); gone.forEach(function (q) { delete s.sent[q]; }); }
