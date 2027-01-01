@@ -51,7 +51,51 @@
   }
   var ONE20 = []; for (var i = 1; i <= 20; i++) ONE20.push(i);
 
+  // KI-Training: erst normal werfen, dann auf angesagte Ziele, dann je drei Pfeile von Hand stecken. Die Ziele ergeben sich aus st.seed.
+  var SEC = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5], PARTS = [10, 10, 20], planned = {};
+  // Ein Ziel: { t: Text, say: gesprochen, m, n, x, y } mit der Lage in mm
+  function spot(m, n, ring, wire) {
+    var r = n === 25 ? (m === 2 ? 0 : 11) : m === 3 ? 103 : m === 2 ? 166 : ring === 'innen' ? 60 : 135, a = (n === 25 ? 45 : 18 * SEC.indexOf(n) + (wire ? 7 : 0)) * Math.PI / 180;
+    var t = n === 25 ? (m === 2 ? 'Bull' : '25') : m === 1 ? 'S' + n + ' ' + ring : 'DT'[m - 2] + n, s = n === 25 ? (m === 2 ? 'Bull' : 'grüner Ring am Bull') : m === 1 ? n + ' ' + ring : (m === 3 ? 'Triple ' : 'Doppel ') + n;
+    return { t: t + (wire ? ' am Draht' : ''), say: s + (wire ? ' am Draht' : ''), m: m, n: n, x: r * Math.sin(a), y: -r * Math.cos(a) };
+  }
+  function plan(seed) {
+    if (planned.seed === seed) return planned;
+    var a = seed >>> 0, all = [], thr = [], stick = [], bag = [], prev = [], r, k, i;
+    function rnd() { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    function shuffled(l) { l = l.slice(); for (var q = l.length - 1; q > 0; q--) { var j = Math.floor(rnd() * (q + 1)), h = l[q]; l[q] = l[j]; l[j] = h; } return l; }
+    SEC.forEach(function (n) { all.push([3, n], [2, n], [1, n, 'innen'], [1, n, 'außen']); }); all.push([1, 25], [2, 25]);
+    var s2 = shuffled(all); for (r = 0; r < PARTS[1]; r++) thr.push([0, 1, 2].map(function (q) { var v = s2[3 * r + q]; return spot(v[0], v[1], v[2]); }));
+    for (r = 0; r < PARTS[2]; r++) {
+      var now = [], tries = 0, far = function (p) { return prev.every(function (q) { return Math.hypot(p.x - q.x, p.y - q.y) > 40; }); };
+      for (; now.length < 3; tries++) {
+        now = []; if (tries) bag = shuffled(bag.length > 20 ? bag : all);
+        for (k = 0; k < 3; k++) for (i = 0; i < all.length; i++) {
+          if (!bag.length) bag = shuffled(all);
+          var v = bag.shift(), p = spot(v[0], v[1], v[2], v[1] !== 25 && (r + k) % 4 === 1), d = Math.min.apply(null, now.map(function (q) { return Math.hypot(p.x - q.x, p.y - q.y); }));
+          // in jeder vierten Runde stecken die drei eng beieinander, denn das ist für die Erkennung am schwersten
+          if (far(p) && (!now.length || (r % 4 === 3 && tries < 20 ? d > 15 && d < 50 : d > 25))) { now.push(p); break; }
+          bag.push(v);
+        }
+      }
+      stick.push(now); prev = now;
+    }
+    return (planned = { seed: seed, thr: thr, stick: stick });
+  }
+  // Teil (1 bis 3) und Ziele der laufenden Runde
+  function part(s) { return s.r < PARTS[0] ? 1 : s.r < PARTS[0] + PARTS[1] ? 2 : s.r < PARTS[0] + PARTS[1] + PARTS[2] ? 3 : 0; }
+  function targets(s) { var p = part(s), l = plan(s.seed); return p === 2 ? l.thr[s.r - PARTS[0]] : p === 3 ? l.stick[s.r - PARTS[0] - PARTS[1]] : []; }
+
   var MODES = {
+    train: {
+      name: 'KI-Training', hint: 'Sammelt Bilder für die KI, etwa 120 Pfeile. Erst 10 Runden normal werfen, dann 10 Runden auf angesagte Ziele, dann 20-mal drei Pfeile an die gezeigten Stellen stecken. Zählt nicht in die Statistik.', col: 'Runde', solo: true, quiet: true,
+      init: function () { return { r: 0, n: 0, seed: Math.floor(Math.random() * 1e9) }; },
+      dart: function (s, d) { var t = targets(s)[s.d || 0]; s.d = (s.d || 0) + 1; if (part(s) === 2 && t && d.m === t.m && d.n === t.n) s.good = (s.good || 0) + 1; },
+      end: function (s, thrown) { s.n += thrown; s.r++; if (!part(s)) s.over = 1; },
+      goal: function (s) { var p = part(s), t = targets(s); return p === 1 ? 'Wirf wie in einem normalen Spiel' : p === 2 ? (t[s.d || 0] ? 'Wirf auf ' + t[s.d || 0].t : '') : p === 3 ? t.map(function (q, i) { return (i + 1) + ': ' + q.t; }).join(', ') : ''; },
+      show: function (s) { return Math.min(40, s.r + 1); }, score: function (s) { return s.n; },
+      info: function (s) { var p = part(s); return !p ? s.n + ' Pfeile' : 'Teil ' + p + ' von 3: ' + ['normal werfen', 'auf Ziele werfen', 'Pfeile stecken'][p - 1] + ', noch ' + (p === 1 ? PARTS[0] - s.r : p === 2 ? PARTS[0] + PARTS[1] - s.r : PARTS[0] + PARTS[1] + PARTS[2] - s.r) + ' Runden'; }
+    },
     bob: {
       name: 'Bob’s 27', hint: 'Drei Darts auf jedes Doppel von D1 bis Bull. Treffer zählen dazu, drei Fehlwürfe ziehen ab. Bei 0 ist Schluss.', col: 'Punkte',
       init: function () { return { r: 0, p: 27, h: 0 }; },
@@ -117,8 +161,8 @@
     var v = states.map(m.score), best = m.low ? Math.min.apply(null, v) : Math.max.apply(null, v);
     return v.indexOf(best) === v.lastIndexOf(best) ? v.indexOf(best) : -1;
   }
-  var GROUPS = [['Doppel und Finish üben', ['bob', 'dclock', 'c50', 'c121']], ['Genau zielen', ['clock', 'shanghai', 'halve']], ['Punkte und Duell', ['count', 'cricket']]];
-  var api = { MODES: MODES, GROUPS: GROUPS, STARTS: [101, 121, 170, 201, 401, 601, 901, 1001], play: play, finish: finish, leader: leader };
+  var GROUPS = [['Doppel und Finish üben', ['bob', 'dclock', 'c50', 'c121']], ['Genau zielen', ['clock', 'shanghai', 'halve']], ['Punkte und Duell', ['count', 'cricket']], ['Erkennung verbessern', ['train']]];
+  var api = { MODES: MODES, GROUPS: GROUPS, STARTS: [101, 121, 170, 201, 401, 601, 901, 1001], play: play, finish: finish, leader: leader, part: part, targets: targets };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartModes = api;
 })(typeof self !== 'undefined' ? self : this);

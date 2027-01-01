@@ -119,6 +119,11 @@ Fehlt ein Wurf, sieht „Rescan“ im Kamerafenster die Scheibe noch einmal an u
 ## Legs und Sätze
 Auf dem Startbildschirm stellst du Gewinnlegs und Gewinnsätze ein (je 1 bis 9). Der Anwurf wechselt mit jedem Leg und jedem Satz. In der Statistik zählt jedes Leg als ein Spiel.
 
+## KI-Training
+Unter „Custom“ gibt es den Modus „KI-Training“ für eine Person. Er sammelt etwa 120 Pfeile in drei Teilen: 10 Runden normal werfen, 10 Runden auf angesagte Ziele werfen, dann 20-mal drei Pfeile an gezeigte Stellen stecken. Im dritten Teil macht die App das Foto von selbst, sobald drei neue Pfeile stecken und die Hand weg ist. Fehlt ihr einer, hilft „Foto machen“. Das Spiel lässt sich unterbrechen und zählt nicht in die Statistik.
+
+Die Spitzen prüfst du danach am PC: dieselbe Seite öffnen, mit demselben Google-Konto anmelden, dann Statistik, Mehr, „Bilder vom Handy prüfen“. Dafür muss am Handy „Protokoll online teilen“ eingeschaltet sein. Die geprüften Spitzen liegen als `t_<Gerät>` neben den Bildern, das Handy übernimmt sie, und `tools/fetch-log.js` holt alles zusammen ab. Einträge aus dem Stecken haben `kind: "steck"` und drei Spitzen in `tips`.
+
 ## Kamera bewegt?
 Die App vergleicht im Ruhezustand alle paar Sekunden die feine Struktur der Scheibe (Drähte, Zahlen) mit dem Bild vom Spielstart. Helligkeit, Farbstich und Schatten zählen dabei nicht.
 - Leicht verrutscht (etwa 2 bis 12 px): Das Raster wird ohne Meldung mitgeschoben.

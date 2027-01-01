@@ -69,6 +69,7 @@
       rows.forEach(function (r) {
         var k = r.k, loc = items[k], h = hash(r.j || ''), dirty = loc != null && st.seen[k] !== hash(loc);
         if (r.u > st.last) st.last = r.u;
+        if (k === 'share') { ls.setItem('dart.shareCode', JSON.stringify(r.del ? null : { uid: st.uid, code: parse(r.j, null) })); return; }   // Code des geteilten Protokolls, für die Bilder am PC
         if (r.del) {
           if (st.dead[k]) return;
           var to = (parse(r.j, null) || {}).to; if (to) st.alias[k.slice(2)] = to;
@@ -173,7 +174,7 @@
     return {
       state: state,
       start: function (uid) { var s = state(); if (!s || s.uid !== uid) { s = { code: newCode(), uid: uid, sent: {}, at: 0 }; save(s); } return s; },
-      stop: async function () { var s = state(); if (s) { await fb.logDel(s.code, Object.keys(s.sent)); ls.removeItem(KEY); } },
+      stop: async function (more) { var s = state(); if (s) { await fb.logDel(s.code, Object.keys(s.sent).concat(more || [])); if (fb.push && s.pub) await fb.push([{ k: 'share', j: '', del: true }]); ls.removeItem(KEY); } },
       // opt.wait: neue Bilder erst später schicken (mobiles Netz), opt.step(n): so viele Bilder stehen noch aus
       run: async function (uid, info, opt) {
         opt = opt || {};
@@ -205,12 +206,45 @@
         }
         var gone = Object.keys(s.sent).filter(function (q) { return !(q in want); });
         if (gone.length) { await fb.logDel(s.code, gone); gone.forEach(function (q) { delete s.sent[q]; }); }
+        // den Code im eigenen Konto hinterlegen, damit der PC die Bilder findet
+        if (fb.push && s.pub !== s.code) { await fb.push([{ k: 'share', j: JSON.stringify(s.code), del: false }]); s.pub = s.code; }
         s.at = Date.now(); save(s); return s;
       }
     };
   }
 
-  var api = { createSync: createSync, createLogShare: createLogShare, errorText: errorText, hash: hash };
+  // Geteilte Bilder lesen, zum Beispiel am PC. Erst nur die Namen, Bilder einzeln erst beim Anzeigen.
+  function createLogReader(cfg, get) {
+    var host = cfg.emulator ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com', key = 'key=' + cfg.apiKey;
+    function base(code) { return host + '/v1/projects/' + cfg.projectId + '/databases/(default)/documents/protokolle/' + code + '/e'; }
+    async function load(u) { var r = await (get || fetch)(u); if (!r.ok) throw { code: r.status === 403 ? 'permission-denied' : r.status === 429 ? 'resource-exhausted' : 'unavailable' }; return r.json(); }
+    async function doc(code, k) { return JSON.parse((await load(base(code) + '/' + encodeURIComponent(k) + '?' + key)).fields.j.stringValue); }
+    async function names(code) {
+      var page = '', l = [];
+      do {
+        var j = await load(base(code) + '?pageSize=300&mask.fieldPaths=o&' + key + (page ? '&pageToken=' + encodeURIComponent(page) : ''));
+        (j.documents || []).forEach(function (d) { l.push(decodeURIComponent(d.name.split('/').pop())); }); page = j.nextPageToken || '';
+      } while (page);
+      return l;
+    }
+    // Bestätigte Spitzen, die andere Geräte hochgeladen haben
+    async function tips(code, l) {
+      var d = await Promise.all((l || await names(code)).filter(function (k) { return k.slice(0, 2) === 't_'; }).map(function (k) { return doc(code, k).then(function (v) { return { k: k, log: v.log || [] }; }); }));
+      return d;
+    }
+    return {
+      names: names, doc: doc, tips: tips,
+      // { open: Bilder ohne bestätigte Spitze (neueste zuerst), done: Anzahl, mine: eigene Bestätigungen }
+      open: async function (code, me) {
+        var l = await names(code), ms = l.filter(function (k) { return k[0] === 'm'; }), done = {}, mine = [], t = await tips(code, l), days = await Promise.all(ms.map(function (k) { return doc(code, k); }));
+        days.forEach(function (v) { (v.log || []).forEach(function (e) { if (e.kind === 'tip') done[e.of] = 1; }); });
+        t.forEach(function (v) { v.log.forEach(function (e) { done[e.of] = 1; }); if (v.k === me) mine = v.log; });
+        return { open: l.filter(function (k) { return k.slice(0, 2) === 'i_' && !done[k.slice(2)]; }).map(function (k) { return { id: k.slice(2) }; }).sort(function (a, b) { return a.id < b.id ? 1 : -1; }), done: Object.keys(done).length, mine: mine };
+      }
+    };
+  }
+
+  var api = { createSync: createSync, createLogShare: createLogShare, createLogReader: createLogReader, errorText: errorText, hash: hash };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCloud = api;
 })(typeof self !== 'undefined' ? self : this);

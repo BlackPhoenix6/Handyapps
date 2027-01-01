@@ -80,5 +80,14 @@ const id = (dv, n) => dv.st.players().find(p => p.name === n).id, names = dv => 
   await s.run('u1', {}); A.deepStrictEqual(Object.keys(on).sort(), ['i_c', 'm1970-01-01_0']); A(on.i_c.length < 2000, 'zu großes Bild weglassen');
   l.push({ id: 'b', ts: 4, pic: 1 }); stop = () => ls.removeItem('dart.logShare'); await s.run('u1', {}); stop = null; A(!('i_b' in on), 'beim Ausschalten nichts liegen lassen');
   s.start('u1'); await s.run('u1', {}); await s.stop(); A.deepStrictEqual(on, {}); A.strictEqual(s.state(), null);
+  // Code im Konto hinterlegen und am PC lesen
+  const pushed = [], s3 = require('../cloud.js').createLogShare(ls, { push: async r => pushed.push(...r), logPut: async (c, k, j) => { on[k] = j; }, logDel: async (c, ks) => ks.forEach(k => delete on[k]) }, async () => l, async id => P[id]);
+  const c3 = s3.start('u1').code; await s3.run('u1', {}); await s3.run('u1', {}); A.strictEqual(pushed.length, 1); A.strictEqual(JSON.parse(pushed[0].j), c3);
+  on.t_pc = JSON.stringify({ log: [{ id: 'tip_c', kind: 'tip', of: 'c' }] });
+  const rd = require('../cloud.js').createLogReader({ apiKey: 'k', projectId: 'p' }, async u => { const m = u.match(/\/e\/([^?]+)/); return { ok: true, json: async () => m ? { fields: { j: { stringValue: on[decodeURIComponent(m[1])] } } } : { documents: Object.keys(on).map(k => ({ name: 'x/e/' + k })) } }; });
+  const ro = await rd.open(c3, 't_pc'); A(ro.open.length && !ro.open.some(e => e.id === 'c')); A.strictEqual(ro.mine.length, 1); A.strictEqual(ro.done, 1);
+  await s3.stop(['t_pc']); A.deepStrictEqual(on, {}); A.strictEqual(pushed[1].del, true);
+  const C2 = mem => ({ getItem: k => k in mem ? mem[k] : null, setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } }), pc = {};
+  await require('../cloud.js').createSync(C2(pc), { pull: async () => [{ k: 'share', j: JSON.stringify(c3), del: false, u: 5 }], push: async () => {} }).run('u1', true); A.deepStrictEqual(JSON.parse(pc['dart.shareCode']), { uid: 'u1', code: c3 });
   console.log('Protokoll teilen: Tests bestanden');
 })().catch(e => { console.error(e); process.exit(1); });

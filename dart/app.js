@@ -14,7 +14,7 @@
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
   var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false, vt: -1, vtAt: 0, froze: false, keep: null, skip: null, retry: false, hold: 0, moved: false }, rings = null, bare = null, maskN = 1, tileB = 8;
-  function clearTurnState() { det.free = false; det.block = 0; det.keep = null; det.skip = null; det.retry = false; det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; }
+  function clearTurnState() { det.free = false; det.block = 0; det.keep = null; det.skip = null; det.retry = false; det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; det.force = false; det.near = null; }
   var cs0 = getComputedStyle(document.documentElement);
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
   var COL = { accent: cv('--accent', '#a78bfa'), gold: cv('--gold', '#e8b94a'), red: cv('--red', '#e5484d') };
@@ -102,8 +102,10 @@
   function setPick(p) {
     pick = p; if (p.v) $('startScore').value = p.v;
     try { ls.setItem('dart.pick', JSON.stringify(p)); } catch (e) {}
-    $('camError').classList.add('hidden'); renderPick();
+    $('camError').classList.add('hidden'); renderPick(); if (p.mode === 'train') trainOn();
   }
+  // Das KI-Training braucht die Bilder aller Würfe
+  function trainOn() { if (!$('trainMode').checked) { $('trainMode').checked = true; $('trainMode').onchange(); } }
   function renderPick() {
     var m = pick.mode ? M.MODES[pick.mode] : null, std = !m && [301, 501, 701].indexOf(pick.v) >= 0;
     function mark(x, on) { x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }
@@ -194,6 +196,10 @@
       $('camError').textContent = M.MODES[pick.mode].name + ' braucht mindestens ' + need + ' Spieler.';
       $('camError').classList.remove('hidden'); return false;
     }
+    if (pick.mode && M.MODES[pick.mode].solo && selected.length > 1) {
+      $('camError').textContent = 'Das KI-Training geht nur allein. Bitte nur eine Person auswählen.';
+      $('camError').classList.remove('hidden'); return false;
+    }
     if (!selected.length) {
       $('camError').textContent = 'Bitte mindestens einen Spieler auswählen oder hinzufügen.';
       $('camError').classList.remove('hidden'); return false;
@@ -242,6 +248,7 @@
   // Die letzten Meldungen kommen mit ins Protokoll, damit sich fehlende Würfe später erklären lassen
   var trail = [];
   function setStatus(t) {
+    if (sticking() && /^Bereit/.test(t)) t = 'Steck die drei Pfeile';
     if (t && (!trail.length || trail[trail.length - 1].s !== t)) { trail.push({ t: Date.now(), s: t }); if (trail.length > 14) trail.shift(); }
     $('status').textContent = t; $('miniStatus').textContent = t;
   }
@@ -304,7 +311,9 @@
       calPts = saved.pts; applyCal(); align.ref = typeof saved.score === 'number' ? saved.score : null; align.up = !!saved.up; startGame();
     } else { enterCal(); }
   }
-  $('goManual').onclick = function () { pend = null; $('camError').classList.add('hidden'); if (needPlayers()) startGame(); };
+  $('goManual').onclick = function () { pend = null; $('camError').classList.add('hidden');
+    if (pick.mode === 'train') { $('camError').textContent = 'Das KI-Training braucht die Kamera.'; $('camError').classList.remove('hidden'); return; }
+    if (needPlayers()) startGame(); };
   $('btnRecal').onclick = function () { enterCal(); };
 
   // ---------- Zoom (Kamera-Hardware-Zoom) ----------
@@ -471,10 +480,11 @@
     calBack = false; align.bad = 0; align.lost = false; align.next = 0; align.img = null; clearWarn();
     det.rebase = true; det.prev = null; det.changed = false; det.turnStart = !turn.darts.length; det.want = 0; det.scan = false; clearTurnState(); hideAlt();
     show('game'); render(); setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
+    if (sticking() && !bare) note('Zieh zuerst alle Pfeile. Die App braucht ein Bild der leeren Scheibe.');
   }
   function startGame() {
     if (pend) { var o = pend; pend = null; resumeGame(o); return; }
-    cfg.mode = pick.mode || null;
+    cfg.mode = pick.mode || null; if (cfg.mode === 'train') { trainOn(); bare = null; det.stuck = null; }
     cfg.start = +$('startScore').value; cfg.dbl = $('doubleOut').checked;
     var all = store.players();
     cfg.so = cfg.dbl ? all.filter(function (p) { return p.so && selected.indexOf(p.id) >= 0; }).map(function (p) { return p.id; }) : [];
@@ -489,7 +499,7 @@
     det.rebase = true; det.prev = null; det.changed = false; det.turnStart = true; clearTurnState(); hideAlt();
     show('game'); render();
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
-    say([{ text: 'Das Spiel startet!', clip: ['Das Spiel startet!'] }].concat(turnCall()));
+    if (cfg.mode === 'train') trainCall(true); else say([{ text: 'Das Spiel startet!', clip: ['Das Spiel startet!'] }].concat(turnCall()));
   }
   function multi() { return !!match && match.legs * match.sets > 1; }
   // Jedes Leg wird wie ein eigenes Spiel gespeichert, damit Schnitt, First 9 und bestes Leg stimmen
@@ -517,6 +527,7 @@
   // Ergebnis eines Übungsspiels sichern (ohne einzelne Würfe, zählt nicht in den Schnitt)
   function saveMode() {
     var e = ev(), m = M.MODES[cfg.mode], ok = true;
+    if (m.quiet) return;
     if (!e.won) store.removeGame(match.id);
     else {
       var sts = players.map(function (p, i) { return i === cur && !match.fin ? e.st : p.st; }), w = M.leader(cfg.mode, sts), res = {};
@@ -603,7 +614,8 @@
       else if (e.bust) { m.classList.remove('hidden'); m.classList.add('bust'); m.textContent = 'Überworfen: Diese Runde zählt nicht, der Rest bleibt bei ' + turn.start + '.'; }
     }
     $('nextLabel').textContent = !win ? 'Weiter' : win.all ? 'Neues Spiel' : win.set ? 'Nächster Satz' : 'Nächstes Leg';
-    $('btnAdd').disabled = e.done; renderQuick();
+    if (sticking()) $('nextLabel').textContent = 'Foto machen';
+    $('btnAdd').disabled = e.done || sticking(); renderQuick();
     document.body.classList.toggle('many', players.length > 3);
     var bo = $('board'), act = bo.querySelector('.srow.on');
     if (act) bo.scrollTop = Math.max(0, act.offsetTop - bo.offsetTop - (bo.clientHeight - act.offsetHeight) / 2);
@@ -629,7 +641,8 @@
     if (e.won) {
       cls = 'win';
       var sts = players.map(function (q, i) { return i === cur && !match.fin ? e.st : q.st; }), w = M.leader(cfg.mode, sts);
-      if (players.length > 1) t = w < 0 ? 'Unentschieden.' : players[w].name + ' gewinnt' + (e.st.win && cfg.mode === 'shanghai' ? ' mit einem Shanghai' : '') + '.';
+      if (m.quiet) t = 'Fertig, ' + m.score(sts[0]) + ' Pfeile. Die Spitzen prüfst du am PC unter Statistik, Mehr.';
+      else if (players.length > 1) t = w < 0 ? 'Unentschieden.' : players[w].name + ' gewinnt' + (e.st.win && cfg.mode === 'shanghai' ? ' mit einem Shanghai' : '') + '.';
       else t = m.low ? 'Geschafft mit ' + m.score(sts[0]) + ' Darts.' : m.out ? (m.score(sts[0]) ? 'Fertig. Höchstes Finish: ' + m.score(sts[0]) + '.' : 'Fertig, diesmal ohne Finish.') : 'Fertig mit ' + m.score(sts[0]) + ' Punkten.';
       var old = store.games().filter(function (g) { return g.mode === cfg.mode && g.id !== match.id && g.res && g.res[players[0].id] != null; }).map(function (g) { return g.res[players[0].id]; });
       if (players.length === 1 && old.length) { var b = Math[m.low ? 'min' : 'max'].apply(null, old), v = m.score(sts[0]); t += (m.low ? v < b : v > b) ? ' Neuer Bestwert, vorher ' + b + '.' : ' Bestwert: ' + b + '.'; }
@@ -680,6 +693,13 @@
       c.lineWidth = last ? 5 : 3; c.strokeStyle = '#0b0e12'; c.beginPath(); c.arc(x, y, last ? 15 : 9, 0, 7); c.stroke();
       c.lineWidth = last ? 3 : 2; c.strokeStyle = last ? COL.gold : '#fff'; c.beginPath(); c.arc(x, y, last ? 15 : 9, 0, 7); c.stroke();
     });
+    if (cfg.mode === 'train' && players[cur] && players[cur].st) M.targets(players[cur].st).forEach(function (t, i) {
+      if (!sticking() && i !== turn.darts.length) return;
+      var q = C.apply(Hinv, t.x, t.y), x = (q.x - miniBox.x) * f, y = (q.y - miniBox.y) * f;
+      [['#0b0e12', 7], [COL.gold, 4]].forEach(function (k) { c.strokeStyle = k[0]; c.lineWidth = k[1]; c.beginPath(); c.arc(x, y, 14, 0, 7); c.stroke(); });
+      if (!sticking()) return;
+      c.font = '800 26px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 6; c.strokeStyle = '#0b0e12'; c.strokeText(i + 1, x, y < 50 ? y + 32 : y - 30); c.fillStyle = COL.gold; c.fillText(i + 1, x, y < 50 ? y + 32 : y - 30);
+    });
   }
 
   // before: Punkte weiterer Würfe, die gerade zugleich dazukamen (Rescan)
@@ -692,6 +712,7 @@
     if (legOnly) basis = { text: (afterLeg(players[cur]).set ? 'Satz' : 'Leg') + ' für ' + players[cur].name + '!' };
     before = (before || []).map(String); if (how) before.unshift({ text: how });
     if (cfg.mode && e.st.hit) basis = { text: 'Geschafft!' };
+    var aim = cfg.mode === 'train' && M.part(e.st) === 2 && M.targets(e.st)[turn.darts.length]; if (aim) basis = { text: d.pts + '. Jetzt ' + aim.say };
     if (c) c.clip = ownVoice(c.clip, players[cur].name);
     // „Überworfen“ und „Gewonnen“ stecken schon im Kommentar
     say(before.concat(!c ? [basis] : e.won || e.bust ? [c] : [basis, c]), listenSoon);
@@ -728,7 +749,7 @@
     hideAlt(); lastTip = null; render(); drawOverlay();
   };
 
-  $('btnNext').onclick = function () { nextTurn(); };
+  $('btnNext').onclick = function () { if (sticking() && stream) { det.force = true; det.changed = true; setStatus('Foto, sobald das Bild ruhig ist'); return; } nextTurn(); };
   // Spielstand für die Kommentare: frühere Aufnahmen, Gegner, Finish in Reichweite
   function talkCtx(e) {
     var id = players[cur].id, dbl = mustDouble();
@@ -765,7 +786,7 @@
     det.turnStart = true; clearTurnState(); hideAlt();
     render(); drawOverlay();
     if (match.fin) { saveGame(); say({ text: 'Fertig!' }); setStatus('Fertig'); return; }
-    say(e.won ? [{ text: (match.leg === 1 ? 'Satz ' + match.set : 'Leg ' + match.leg) + '.' }].concat(turnCall()) : turnCall());
+    if (cfg.mode === 'train') trainCall(false); else say(e.won ? [{ text: (match.leg === 1 ? 'Satz ' + match.set : 'Leg ' + match.leg) + '.' }].concat(turnCall()) : turnCall());
     setStatus(stream ? 'Warte auf ruhiges Bild…' : '');
     if (auto && short) note('Bei ' + was.name + (had === 1 ? ' wurde nur 1 Wurf' : ' wurden nur ' + had + ' Würfe') + ' erkannt. Fehlt einer? „Zurück“ und nachtragen.');
   }
@@ -1076,56 +1097,123 @@
   // ---------- Pfeilspitzen bestätigen: Das Bild wird unter einem festen Kreuz verschoben, so verdeckt kein Finger die Spitze ----------
   var tv = null;
   function openTipView() {
-    log.all().then(function (l) { var q = X.openTips(l); if (!q.length) return; tv = { l: q, i: 0, nr: 0, n: 0 }; $('tips').classList.remove('hidden'); $('tips').scrollTop = 0; showTip(); });
+    log.all().then(function (l) {
+      startTips(X.openTips(l), function (e) { return log.pic(e.id).then(function (p) { return { e: e, p: p }; }); }, function (o) { log.put(o); });
+    });
   }
-  function closeTipView() { tv = null; $('tips').classList.add('hidden'); showLogInfo(); shareSoon(); }
+  function startTips(q, load, put) { if (!q.length) return; tv = { l: q, i: 0, k: 0, nr: 0, load: load, put: put, got: {} }; $('tips').classList.remove('hidden'); $('tips').scrollTop = 0; showTip(); }
+  function closeTipView() { if (away.wait) sendTips(); tv = null; $('tips').classList.add('hidden'); showLogInfo(); shareSoon(); }
+  // Am PC: Bilder ansehen, die das Handy geteilt hat. Bestätigte Spitzen gehen online zurück.
+  var away = { busy: false, text: '', mine: [], wait: 0, code: '', sent: null };
+  function awayCode() {
+    var c = null, s = cloud.share && cloud.share.state(); try { c = JSON.parse(ls.getItem('dart.shareCode')); } catch (e) {}
+    return cloud.user && c && c.uid === cloud.user.uid && /^[0-9a-f]{32,}$/.test(c.code || '') && !(s && s.code === c.code) ? c.code : '';
+  }
+  function myTips() { var k = ls.getItem('dart.tipDev'); if (!k) { k = 't_' + logId(); ls.setItem('dart.tipDev', k); } return k; }
+  function openAway() {
+    var code = awayCode(); if (!code || away.busy) return;
+    away.busy = true; away.text = 'Lade die Liste der Bilder…'; renderAway();
+    Promise.resolve(away.sent).then(function () { return cloud.reader.open(code, myTips()); }).then(function (r) {
+      away.busy = false; away.code = code; away.mine = away.fail ? r.mine.filter(function (q) { return !away.mine.some(function (w) { return w.id === q.id; }); }).concat(away.mine) : r.mine;
+      if (away.fail) { r.open = r.open.filter(function (q) { return !away.mine.some(function (w) { return w.of === q.id; }); }); sendTips(); }
+      away.text = r.open.length ? '' : 'Alle ' + r.done + ' Bilder sind geprüft. Neue kommen, sobald das Handy sie hochgeladen hat.'; renderAway();
+      startTips(r.open, function (e) { return cloud.reader.doc(code, 'i_' + e.id).then(function (d) { return { e: d, p: d.img }; }); }, function (o) {
+        away.mine = away.mine.filter(function (q) { return q.id !== o.id; }).concat([o]); clearTimeout(away.wait); away.wait = setTimeout(sendTips, 2500);
+      });
+    }).catch(function (er) { away.busy = false; away.text = DartCloud.errorText(er); renderAway(); });
+  }
+  function sendTips() {
+    clearTimeout(away.wait); away.wait = 0;
+    var body = JSON.stringify({ log: away.mine }), code = away.code;
+    away.sent = Promise.resolve(away.sent).then(function () { return cloud.fb.logPut(code, myTips(), body); }).then(function () { away.text = away.mine.length + ' Bilder hier geprüft und online gespeichert.'; away.fail = false; }, function (er) { away.fail = true; away.text = 'Die letzten Spitzen sind noch nicht online. Lass diese Seite offen, es wird gleich noch mal versucht.'; away.wait = setTimeout(sendTips, 15000); }).then(function () { renderAway(); if (tv && tv.cur) drawTip(); });
+  }
+  window.addEventListener('beforeunload', function (ev) { if (away.wait) { sendTips(); ev.preventDefault(); ev.returnValue = ''; } });
+  function renderAway() {
+    var p = document.querySelector('[data-away]'); if (!p) return; var c = awayCode();
+    p.innerHTML = !c ? '' : '<div class="row"><button id="tipsAway"' + (away.busy ? ' disabled' : '') + '>Bilder vom Handy prüfen</button></div><p class="hint" role="status">' + esc(away.text || 'Dein Handy teilt seine Bilder. Hier kannst du die Spitzen mit Maus und Tastatur prüfen.') + '</p>';
+  }
+  // Am Handy: Spitzen übernehmen, die am PC geprüft wurden
+  var tipsPulled = false;
+  function pullTips() {
+    var s = cloud.user && cloud.share && cloud.share.state(); if (!s || tipsPulled) return; tipsPulled = true;
+    Promise.all([cloud.reader.tips(s.code), log.all()]).then(function (r) {
+      var have = {}, n = 0; r[1].forEach(function (e) { have[e.id] = e.ts; });
+      r[0].forEach(function (d) { d.log.forEach(function (o) { if (have[o.of] && !(have[o.id] >= o.ts)) { log.put(o); n++; } }); });
+      if (n) setTimeout(showLogInfo, 500);
+    }).catch(function () { tipsPulled = false; });
+  }
   function picOf(src) { return new Promise(function (ok, no) { var m = new Image(); m.onload = function () { ok(m); }; m.onerror = no; m.src = src; }); }
   function showTip() {
     if (!tv) return;
     if (tv.i >= tv.l.length) { closeTipView(); return; }
-    var e = tv.l[tv.i], nr = ++tv.nr, t = tv; tv.cur = null; drawTip();
-    log.pic(e.id).then(function (p) {
-      if (!p) throw 0;
+    var nr = ++tv.nr, t = tv; tv.cur = null; drawTip();
+    function get(i) { var q = t.l[i]; if (!q) return null; if (!t.got[i]) { t.got[i] = t.load(q); t.got[i].catch(function () { delete t.got[i]; }); } return t.got[i]; }
+    Object.keys(tv.got).forEach(function (i) { if (Math.abs(i - tv.i) > 3) delete tv.got[i]; });
+    get(tv.i).then(function (got) {
+      var p = got.p, e = got.e; if (!p) throw 0; t.l[t.i] = e; get(t.i + 1);
       return Promise.all([picOf(p.cur), picOf(p.ref)]).then(function (m) {
         if (tv !== t || tv.nr !== nr) return;
-        var Hp = C.calibrate(p.pts), q = p.tip ? { x: p.tip[0], y: p.tip[1] } : e.x != null ? C.apply(C.invert(Hp), e.x, e.y) : null, mid = C.apply(C.invert(Hp), 0, 0);
-        tv.cur = m[0]; tv.ref = m[1]; tv.H = Hp; tv.old = false; tv.fit = 1 / Math.max(m[0].width, m[0].height); tv.x = (q || mid).x; tv.y = (q || mid).y; tv.z = q ? 7 : 1; drawTip();
+        var Hp = C.calibrate(p.pts), set = p.tips ? t.set && t.set.id === e.id ? t.set : { id: e.id, l: p.tips.map(function (a) { return { tip: a }; }) } : null, k = set ? Math.min(t.k, set.l.length - 1) : 0, own = set ? set.l[k].tip || p.tips[k] : p.tip, q = own ? { x: own[0], y: own[1] } : e.x != null ? C.apply(C.invert(Hp), e.x, e.y) : null, mid = C.apply(C.invert(Hp), 0, 0);
+        tv.set = set; tv.k = k; tv.cur = m[0]; tv.ref = m[1]; tv.H = Hp; tv.old = false; tv.fit = 1 / Math.max(m[0].width, m[0].height); tv.x = (q || mid).x; tv.y = (q || mid).y; tv.z = q ? 7 : 1; drawTip();
       });
-    }).catch(function () { if (tv === t && tv.nr === nr) { tv.i++; showTip(); } });
+    }).catch(function () { if (tv === t && tv.nr === nr) { tv.miss = (tv.miss || 0) + 1; if (tv.miss > 4) { away.text = 'Die Bilder lassen sich gerade nicht laden. Später noch mal versuchen.'; closeTipView(); renderAway(); return; } tv.i++; tv.k = 0; showTip(); } });
   }
   function tipField() { var b = C.fixRing(tv.l[tv.i].rings || null, C.apply(tv.H, tv.x, tv.y)); return C.scoreAt(b.x, b.y).label; }
   function drawTip() {
     var c = $('tipsPic'), r = c.getBoundingClientRect(), d = Math.min(3, window.devicePixelRatio || 1), W = Math.round(r.width * d), Hh = Math.round(r.height * d), g = c.getContext('2d');
     if (c.width !== W || c.height !== Hh) { c.width = W; c.height = Hh; }
     g.clearRect(0, 0, W, Hh);
-    ['tipsOk', 'tipsNone', 'tipsSkip'].forEach(function (k) { $(k).disabled = !tv.cur; }); $('tipsBack').disabled = !tv.i;
+    ['tipsOk', 'tipsNone', 'tipsSkip'].forEach(function (k) { $(k).disabled = !tv.cur; }); $('tipsBack').disabled = !tv.i && !tv.k;
     if (!tv.cur) { $('tipsInfo').textContent = 'Lade Bild…'; $('tipsField').textContent = ''; return; }
-    var e = tv.l[tv.i], s = Math.min(W, Hh) * tv.fit * tv.z, m = tv.old ? tv.ref : tv.cur, want = e.fix ? e.fix.to : e.found;
+    var e = tv.l[tv.i], s = Math.min(W, Hh) * tv.fit * tv.z, m = tv.old ? tv.ref : tv.cur, want = tv.set ? e.goals && e.goals[tv.k] : e.fix ? e.fix.to : e.found;
     g.imageSmoothingEnabled = true; g.drawImage(m, W / 2 - tv.x * s, Hh / 2 - tv.y * s, m.width * s, m.height * s);
+    if (tv.set) tv.set.l.forEach(function (o, i) {   // die anderen Pfeile dieses Bildes
+      if (i === tv.k || !o.tip) return; var x = W / 2 + (o.tip[0] - tv.x) * s, y = Hh / 2 + (o.tip[1] - tv.y) * s;
+      [['#000', 5], [COL.gold, 2.5]].forEach(function (q) { g.strokeStyle = q[0]; g.lineWidth = q[1] * d; g.beginPath(); g.arc(x, y, 9 * d, 0, 7); g.stroke(); });
+    });
     [['#000', 4], ['#fff', 1.5]].forEach(function (q) {   // Kreuz mit freier Mitte
       g.strokeStyle = q[0]; g.lineWidth = q[1] * d; g.beginPath();
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (v) { g.moveTo(W / 2 + v[0] * 7 * d, Hh / 2 + v[1] * 7 * d); g.lineTo(W / 2 + v[0] * 26 * d, Hh / 2 + v[1] * 26 * d); });
       g.stroke();
     });
-    $('tipsInfo').textContent = 'Bild ' + (tv.i + 1) + ' von ' + tv.l.length + '. Zieh das Bild, bis die Spitze des neuen Pfeils genau im Kreuz sitzt.';
-    $('tipsField').textContent = 'Im Kreuz: ' + tipField() + (want ? ', eingetragen: ' + want : '');
+    $('tipsInfo').textContent = 'Bild ' + (tv.i + 1) + ' von ' + tv.l.length + (tv.set ? ', Pfeil ' + (tv.k + 1) + ' von ' + tv.set.l.length + '. Zieh das Bild, bis seine Spitze genau im Kreuz sitzt.' : '. Zieh das Bild, bis die Spitze des neuen Pfeils genau im Kreuz sitzt.') + (away.fail ? ' ' + away.text : '');
+    $('tipsField').textContent = 'Im Kreuz: ' + tipField() + (want ? (tv.set ? ', gesteckt werden sollte: ' : ', eingetragen: ') + want : '');
+    $('tipsNone').textContent = tv.set ? 'Pfeil fehlt' : 'Kein neuer Pfeil';
     $('tipsRef').setAttribute('aria-pressed', tv.old ? 'true' : 'false'); $('tipsRef').textContent = tv.old ? 'Nachher' : 'Vorher';
   }
   function saveTip(none) {
     if (!tv || !tv.cur) return;
     var e = tv.l[tv.i], o = { id: 'tip_' + e.id, ts: Date.now(), kind: 'tip', of: e.id };
-    if (none) o.none = 1; else { o.tip = [+tv.x.toFixed(1), +tv.y.toFixed(1)]; o.label = tipField(); }
-    log.put(o); tv.i++; showTip();
+    var one = none ? { none: 1 } : { tip: [+tv.x.toFixed(1), +tv.y.toFixed(1)], label: tipField() };
+    tv.miss = 0;
+    if (tv.set) {   // mehrere Pfeile im Bild: erst speichern, wenn alle durch sind
+      tv.set.l[tv.k] = one; if (++tv.k < tv.set.l.length) { showTip(); return; }
+      o.tips = tv.set.l;
+    } else Object.assign(o, one);
+    tv.put(o); stepTip(1);
   }
+  function stepTip(n) { tv.i += n; tv.k = n < 0 ? 9 : 0; showTip(); }
   $('tipsOk').onclick = function () { saveTip(false); };
   $('tipsNone').onclick = function () { saveTip(true); };
-  $('tipsSkip').onclick = function () { if (tv && tv.cur) { tv.i++; showTip(); } };
-  $('tipsBack').onclick = function () { if (tv && tv.i) { tv.i--; showTip(); } };
+  $('tipsSkip').onclick = function () { if (tv && tv.cur) stepTip(1); };
+  $('tipsBack').onclick = function () { if (!tv) return; if (tv.k && tv.set) { tv.k--; showTip(); } else if (tv.i) stepTip(-1); };
   $('tipsClose').onclick = closeTipView;
   $('tipsRef').onclick = function () { if (tv && tv.cur) { tv.old = !tv.old; drawTip(); } };
   $('tipsIn').onclick = function () { if (tv && tv.cur) { tv.z = Math.min(14, tv.z * 1.6); drawTip(); } };
   $('tipsOut').onclick = function () { if (tv && tv.cur) { tv.z = Math.max(1, tv.z / 1.6); drawTip(); } };
   window.addEventListener('resize', function () { if (tv) drawTip(); });
+  document.addEventListener('keydown', function (ev) {
+    if (!tv) return; var k = ev.key, mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    if (k === 'Escape') closeTipView();
+    else if (k === 'Backspace') $('tipsBack').click();
+    else if (!tv.cur) return;
+    else if (mv) { var f = ev.shiftKey ? 5 : 0.5; tv.x = Math.max(0, Math.min(tv.cur.width, tv.x + mv[0] * f)); tv.y = Math.max(0, Math.min(tv.cur.height, tv.y + mv[1] * f)); drawTip(); }
+    else if (k === 'Enter') { if (ev.repeat) return; $('tipsOk').click(); }
+    else if (k === '+') $('tipsIn').click(); else if (k === '-') $('tipsOut').click();
+    else if (k === 'v' || k === 'V') $('tipsRef').click(); else return;
+    ev.preventDefault();
+  });
+  $('tipsPic').addEventListener('wheel', function (ev) { if (!tv || !tv.cur) return; ev.preventDefault(); tv.z = Math.max(1, Math.min(14, tv.z * Math.exp(-ev.deltaY / 500))); drawTip(); }, { passive: false });
   (function () {
     var c = $('tipsPic'), at = null;
     function go(ev, f) { var s = Math.min(c.clientWidth, c.clientHeight) * tv.fit * tv.z; f(s); tv.x = Math.max(0, Math.min(tv.cur.width, tv.x)); tv.y = Math.max(0, Math.min(tv.cur.height, tv.y)); drawTip(); }
@@ -1142,7 +1230,7 @@
     c.addEventListener('pointercancel', function () { at = null; });
   })();
   function tabMore(c) {
-    setTimeout(showLogInfo, 0);
+    setTimeout(showLogInfo, 0); setTimeout(renderAway, 0); setTimeout(pullTips, 0);
     var names = {}; c.list.forEach(function (p) { names[p.id] = p.name; });
     var mine = c.games.filter(function (g) { return g.turns.some(function (t) { return t.p === statsPid; }); }).slice(-20).reverse();
     var h = sec('Letzte Spiele');
@@ -1154,7 +1242,7 @@
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>' +
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
     }).join('') + '</div>';
-    h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="tipsOpen" disabled>Pfeilspitzen bestätigen</button></div><p class="hint">Fürs KI-Training braucht jedes Bild die genaue Stelle der Spitze. <span id="tipsDone"></span></p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
+    h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="tipsOpen" disabled>Pfeilspitzen bestätigen</button></div><div data-away></div><p class="hint">Fürs KI-Training braucht jedes Bild die genaue Stelle der Spitze. <span id="tipsDone"></span></p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
       '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich kommt je Runde ein Wurf dazu, der stimmte, mit „Trainingsbilder“ auf dem Startbildschirm jeder. Bis zu 1200 Fälle bleiben erhalten, danach fallen die ältesten weg. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
     h += '<div data-ver>' + verHtml() + '</div>';
     if (cloud.on) h += sec('Online-Speicher') + '<div class="panel" data-cloud></div>';
@@ -1395,6 +1483,7 @@
     }
     if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
     else if (id === 'tipsOpen') openTipView();
+    else if (id === 'tipsAway') openAway();
     else if (id === 'logSave') saveLog();
     else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(function () { shareNow(); }); } }
     else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
@@ -1468,7 +1557,7 @@
     var h = $('cloudHome'), p = document.querySelector('[data-cloud]');
     h.classList.remove('hidden'); h.innerHTML = '<h2>Online-Speicher</h2>' + cloudHtml(true);
     if (p) p.innerHTML = cloudHtml(false);
-    renderShare();
+    renderShare(); renderAway();
   }
   // ----- Protokoll online teilen -----
   var share = { busy: null, err: '', timer: null, again: false, left: 0 };
@@ -1482,6 +1571,13 @@
         '<div class="row"><button class="ghost danger" data-ls="off">' + ic('trash') + 'Teilen beenden und online löschen</button></div>' +
         '<p class="hint" role="status" id="shareLeft">' + (share.busy ? leftText() : s.at ? 'Hochgeladen: ' + dLong(s.at) + '. ' + (s.wait ? s.wait + (s.wait === 1 ? ' Fall mit Bildern wartet' : ' Fälle mit Bildern warten') + ' auf WLAN.' : 'Neues folgt automatisch.') : 'Noch nicht hochgeladen.') + '</p>') +
       (share.err ? '<p class="err" role="alert">' + esc(share.err) + '</p>' : '');
+  }
+  // Auch die am PC geprüften Spitzen online löschen, vorher hier sichern
+  function stopShare() {
+    var s = cloud.share.state(); if (!s) return Promise.resolve();
+    return cloud.reader.tips(s.code).then(function (l) {
+      return Promise.all(l.map(function (d) { return Promise.all(d.log.map(function (o) { return log.put(o); })); })).then(function () { return l.map(function (d) { return d.k; }); });
+    }).then(function (k) { return cloud.share.stop(k); });
   }
   function shareNow(byHand) {
     clearTimeout(share.timer); share.timer = null;
@@ -1506,7 +1602,7 @@
     }
     else if (a === 'off' && confirm('Teilen beenden und das Protokoll online löschen? Auf diesem Gerät bleibt es erhalten.')) {
       clearTimeout(share.timer); share.timer = null; share.again = false; share.err = '';
-      Promise.resolve(share.busy).then(function () { return cloud.share.stop(); }).catch(function (er) { share.err = DartCloud.errorText(er); }).then(renderShare);
+      Promise.resolve(share.busy).then(function () { return stopShare(); }).catch(function (er) { share.err = DartCloud.errorText(er); }).then(renderShare);
     }
   });
   document.addEventListener('click', function (e) {
@@ -1517,11 +1613,11 @@
     else if (a === 'sync') cloudSync(true);
     else if (a === 'out') cloudSync(false).then(function () {
       if (cloud.state === 'err' && !confirm('Die letzten Änderungen sind noch nicht online. Trotzdem abmelden? Auf diesem Gerät bleiben sie gespeichert.')) return;
-      if (cloud.share.state()) return cloud.share.stop().then(function () { return cloud.fb.signOut(); });
+      if (cloud.share.state()) return stopShare().then(function () { return cloud.fb.signOut(); });
       return cloud.fb.signOut();
     }).catch(function (er) { cloud.err = DartCloud.errorText(er); renderCloud(); });
     else if (a === 'wipe' && confirm('Alle Spieler und Spiele aus deinem Online-Speicher löschen und abmelden? Auf diesem Gerät bleiben sie erhalten.')) {
-      Promise.resolve(cloud.busy).then(function () { return cloud.share.state() ? cloud.share.stop() : null; }).then(function () { return cloud.fb.wipe(); }).then(function () { cloud.sync.reset(); return cloud.fb.signOut(); })
+      Promise.resolve(cloud.busy).then(function () { return cloud.share.state() ? stopShare() : null; }).then(function () { return cloud.fb.wipe(); }).then(function () { cloud.sync.reset(); return cloud.fb.signOut(); })
         .catch(function (er) { cloud.state = 'err'; cloud.err = DartCloud.errorText(er); renderCloud(); });
     }
   });
@@ -1531,7 +1627,7 @@
     var s = document.createElement('script'); s.src = 'vendor/firebase.js';
     s.onerror = function () { cloud.err = 'Der Online-Speicher ist gerade nicht erreichbar. Das Handy speichert weiter.'; renderCloud(); };
     s.onload = function () {
-      cloud.fb = window.DartFirebase(window.DartFirebaseConfig); cloud.sync = DartCloud.createSync(ls, cloud.fb); cloud.share = DartCloud.createLogShare(ls, cloud.fb, function () { return log.all(); }, function (id) { return log.pic(id); });
+      cloud.fb = window.DartFirebase(window.DartFirebaseConfig); cloud.reader = DartCloud.createLogReader(window.DartFirebaseConfig); cloud.sync = DartCloud.createSync(ls, cloud.fb); cloud.share = DartCloud.createLogShare(ls, cloud.fb, function () { return log.all(); }, function (id) { return log.pic(id); });
       cloud.fb.onUser(function (u) {
         var st = cloud.sync.state();
         cloud.ready = true;
@@ -1563,7 +1659,7 @@
     if (x1 <= x0 || y1 <= y0) return null;
     var c = document.createElement('canvas'), g = c.getContext('2d'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
     function jpg(a) { g.putImageData(new ImageData(new Uint8ClampedArray(a), W, Hs), -x0, -y0); return c.toDataURL('image/jpeg', 0.88); }
-    return { ref: jpg(s.ref), cur: jpg(s.cur), tip: s.tip ? [+(s.tip.x - x0).toFixed(1), +(s.tip.y - y0).toFixed(1)] : undefined, cam: { cx: s.cam.cx - x0, cy: s.cam.cy - y0, w: s.cam.w }, pts: s.pts.map(function (p) { return { x: +(p.x - x0).toFixed(2), y: +(p.y - y0).toFixed(2) }; }) };
+    return { ref: jpg(s.ref), cur: jpg(s.cur), tips: s.tips ? s.tips.map(function (t) { return [+(t.x - x0).toFixed(1), +(t.y - y0).toFixed(1)]; }) : undefined, tip: s.tip ? [+(s.tip.x - x0).toFixed(1), +(s.tip.y - y0).toFixed(1)] : undefined, cam: { cx: s.cam.cx - x0, cy: s.cam.cy - y0, w: s.cam.w }, pts: s.pts.map(function (p) { return { x: +(p.x - x0).toFixed(2), y: +(p.y - y0).toFixed(2) }; }) };
   }
   function shotOf(id) { return shots.filter(function (s) { return s.e.id === id; })[0]; }
   function saveFix(s, d, by, heard) {
@@ -1885,13 +1981,14 @@
         var fine = sharpen(calPts, det.baseline);
         if (fine && maxMove(fine, calPts) > 0.4) { calPts = fine; applyCal(); saveCal(); drawOverlay(); } det.changed = false; det.handN = 0;
         rings = C.ringFit(det.baseline, HW, HH, Hhi) || rings; lightNow = C.boardLight(det.baseline, HW, HH, Hhi);
-        if (det.turnStart) { det.empty = det.baseline; det.turnStart = false; keepBare(det.empty); }
+        if (det.turnStart) { det.empty = det.baseline; det.turnStart = false; if (!sticking() || !bare) keepBare(det.empty); }
         setStatus('Bereit – wirf!');
       } else setStatus('Warte auf ruhiges Bild…');
       return;
     }
     if (still > 1200) checkAlign(now, frame);
     if (align.lost || !dmask || det.rebase) return;
+    if (sticking()) { stick(now, tl, still); return; }
     if (det.recheck && now > det.recheck && !ev().done) {
       det.recheck = 0;
       if (find(grabHi(), det.baseline).status === 'shadow') { det.baseline = grabHi(); det.still = tl; setStatus('Bereit – wirf!'); return; }
@@ -1986,8 +2083,57 @@
     if (old && C.emptier(old, img, HW, HH, Hhi) > 0) return;   // im neuen Bild stecken noch Pfeile
     bare = { img: img, w: HW, h: HH, pts: calPts.map(toHi) };
   }
+  // ---------- KI-Training, Teil 3: drei Pfeile stecken, die App macht das Foto ----------
+  function sticking() { return cfg.mode === 'train' && !!match && !match.fin && !!players[cur] && !!players[cur].st && M.part(players[cur].st) === 3; }
+  function trainCall(first) {
+    var s = players[cur].st, p = M.part(s), fresh = s.r === 0 || M.part({ r: s.r - 1 }) !== p, t = M.targets(s), say1 = [];
+    if (p === 1) { if (fresh) say1.push({ text: 'Teil 1. Wirf wie in einem normalen Spiel.' }); }
+    else if (p === 2) say1.push({ text: (fresh ? 'Teil 2. Wirf jetzt auf die angesagten Felder. ' : '') + t[0].say });
+    else if (p === 3) say1.push({ text: (fresh ? 'Teil 3. Zieh alle Pfeile und steck sie an diese Stellen: ' : first ? '' : 'Foto gemacht. Steck um: ') + t.map(function (q) { return q.say; }).join(', ') });
+    if (fresh && p === 2) note('Ab jetzt auf die angezeigten Felder werfen. Daneben ist nicht schlimm.');
+    if (fresh && p === 3) note('Steck drei Pfeile an die Stellen 1 bis 3. Ist die Hand weg, macht die App das Foto von selbst.');
+    if (say1.length) say(say1);
+  }
+  function stick(now, tl, still) {
+    if (!det.changed && det.still && now > det.look) { det.look = now + 1200; if (C.tileChange(tl, det.still, dim(10)) > moveLimit(tl.n)) det.changed = true; }
+    // Stecken zwei sicher und ändert sich lange nichts, reicht das: Die fehlende Spitze wird am PC gesetzt
+    if (!det.changed && det.near && still > 15000 && det.near.n > 1) { var q = det.near; det.near = null; snapStick(q.img, q.ref, q.hit, tl); return; }
+    if (!det.changed || still < 900 || now < det.hold) return;
+    det.changed = false; det.still = tl; det.near = null;
+    var force = det.force, img = grabHi(), ref = fitBare(), goals = M.targets(players[cur].st), mine = turn, found = [], next = null;
+    if (!ref) { det.rebase = true; det.turnStart = true; return; }
+    ref = C.settle(img, ref, HW, HH, Hhi);
+    if (!force && C.emptier(img, ref, HW, HH, Hhi) > 0) { setStatus('Steck die drei Pfeile'); return; }
+    det.scan = true; setStatus('Schaue hin…');
+    function step() {
+      if (turn !== mine || !det.scan || phase !== 'game') return;
+      if (!next) next = C.dartScanner(img, ref, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, []);
+      var f = found.length < 3 ? next() : null;
+      if (f) { found.push(f); setTimeout(step, 30); return; }
+      det.scan = false;
+      // Was noch an der Stelle vom letzten Foto steckt, wurde nicht umgesteckt
+      var neu = found.filter(function (a) { return !(det.stuck || []).some(function (b) { return Math.hypot(a.x - b.x, a.y - b.y) < 12; }); });
+      var hit = C.pairUp(goals, neu), ok = neu.length === 3 && hit.every(function (h, i) { return h && Math.hypot(h.x - goals[i].x, h.y - goals[i].y) < 45; });
+      if (force || ok || neu.length === 3 && performance.now() - det.lastMotion > 5000) { det.force = false; snapStick(img, ref, hit, tl); return; }
+      if (neu.length === 3) { det.changed = true; det.hold = performance.now() + 2000; setStatus('3 Pfeile erkannt, gleich kommt das Foto'); return; }
+      det.near = { n: neu.length, img: img, ref: ref, hit: hit };
+      setStatus(neu.length + ' von 3 erkannt. Stecken alle? „Foto machen“ tippen.');
+    }
+    setTimeout(step, 30);
+  }
+  function snapStick(img, ref, hit, tl) {
+    var goals = M.targets(players[cur].st), inv = C.invert(Hhi), e = { id: logId(), ts: Date.now(), kind: 'steck', goals: goals.map(function (g) { return g.t; }), found: hit.map(function (h) { return h ? seen(h.r).label : null; }),
+      rings: rings, thr: thr, light: Math.round(lightNow), lamp: lamp || undefined, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+    try { e.img = cropShot({ cur: img, ref: ref, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi), tips: hit.map(function (h, i) { return h ? h.r.tip : C.apply(inv, goals[i].x, goals[i].y); }) }) || undefined; } catch (err) {}
+    if (!e.img) { setStatus('Das Foto hat nicht geklappt. Bitte noch mal tippen.'); return; }
+    log.put(e);
+    det.stuck = hit.filter(Boolean).map(function (h) { return { x: h.x, y: h.y }; }); det.near = null; det.still = tl;
+    turn.darts = goals.map(function (g, i) { return hit[i] ? seen(hit[i].r) : C.dart(g.m, g.n); });
+    nextTurn(true);
+  }
   $('btnScan').onclick = function () { scanVoice = false; startScan(); };
   function startScan() {
+    if (sticking()) { det.changed = true; det.look = 0; return; }
     if (!stream || ev().done || det.want || det.scan) return;
     if (align.lost || !dmask) { setStatus('Die Scheibe ist nicht im Bild.'); return; }
     det.want = performance.now() + 8000; $('btnScan').disabled = true; hideAlt(); stopListen(); setStatus('Schaue noch mal hin…');

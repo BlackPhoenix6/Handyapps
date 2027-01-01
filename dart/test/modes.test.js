@@ -28,6 +28,18 @@ const o = M.MODES.cricket.init(); s = M.play('cricket', M.MODES.cricket.init(), 
 A.deepStrictEqual([s.p, s.k[0], s.k[6]], [20, 3, 2]);
 A.strictEqual(M.play('cricket', s, [d('T20')], [{ p: 0, k: [3, 0, 0, 0, 0, 0, 0] }]).p, 20);
 const full = { p: 10, k: [3, 3, 3, 3, 3, 3, 2] }; A(M.play('cricket', full, [d('25')], [{ p: 10, k: o.k }]).win); A(!M.play('cricket', full, [d('25')], [{ p: 30, k: o.k }]).win);
+// KI-Training: 40 Runden, Ziele beim Umstecken weit genug vom letzten Foto weg, gleicher Seed = gleiche Ziele
+for (let seed = 1; seed < 200; seed++) {
+  let q = { r: 0, n: 0, seed }, prev = [], parts = [0, 0, 0, 0];
+  while (!q.over) {
+    const p = M.part(q), t = M.targets(q); parts[p]++; A.strictEqual(t.length, p === 1 ? 0 : 3);
+    if (p === 3) { t.forEach((a, i) => { A(prev.every(b => Math.hypot(a.x - b.x, a.y - b.y) > 40), 'umstecken ' + seed); A(t.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 15)); }); prev = t; }
+    q = M.finish('train', M.play('train', q, [d('S1'), d('T20'), d('0')]), 3);
+  }
+  A.deepStrictEqual(parts, [0, 10, 10, 20]); A.strictEqual(q.n, 120);
+}
+A.deepStrictEqual(M.targets({ r: 25, seed: 7 }).map(t => t.t), M.targets({ r: 25, seed: 7 }).map(t => t.t));
+{ const t = M.targets({ r: 10, seed: 7 })[0]; A.strictEqual(M.play('train', { r: 10, n: 0, seed: 7 }, [{ m: t.m, n: t.n }]).good, 1); }
 // Rangfolge
 A.strictEqual(M.leader('bob', [{ p: 30 }, { p: 40 }]), 1); A.strictEqual(M.leader('bob', [{ p: 40 }, { p: 40 }]), -1);
 Object.keys(M.MODES).forEach(k => { const m = M.MODES[k], i = m.init(); A.deepStrictEqual(JSON.parse(JSON.stringify(i)), i); m.goal(i); m.show(i); m.info(i); A(M.GROUPS.some(q => q[1].includes(k)), k); });

@@ -909,6 +909,17 @@
   // Alle Pfeile finden, die gegenüber der leeren Scheibe dazugekommen sind.
   // known: schon gezählte Pfeile mit Lage {x, y, lean}, werden übersprungen. Rückgabe: Schrittfunktion,
   // jeder Aufruf liefert den nächsten Pfeil {x, y, lean, r} oder null. So kann die App zwischendurch zeichnen.
+  // Ziele und Funde paaren, das nächste Paar zuerst. Rückgabe: je Ziel der Fund oder null
+  function pairUp(goals, found) {
+    var out = goals.map(function () { return null; }), left = found.slice(), bi, bj, bv;
+    while (left.length) {
+      bv = Infinity;
+      goals.forEach(function (g, i) { if (!out[i]) left.forEach(function (f, j) { var v = Math.hypot(f.x - g.x, f.y - g.y); if (v < bv) { bv = v; bi = i; bj = j; } }); });
+      if (bv === Infinity) break;
+      out[bi] = left.splice(bj, 1)[0];
+    }
+    return out;
+  }
   function dartScanner(cur, empty, mask, w, h, opts, known) {
     var m = new Uint8Array(mask), o = {}, first = 0;
     if (opts.H) {
@@ -1236,7 +1247,7 @@
     SECTORS: SECTORS, R: R, CAL_ANGLES: CAL_ANGLES, CAL_NAMES: CAL_NAMES,
     polar: polar, calTargets: calTargets, homography: homography, apply: apply, invert: invert,
     calibrate: calibrate, dart: dart, scoreAt: scoreAt, evaluateTurn: evaluateTurn,
-    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, ringFit: ringFit, fixRing: fixRing, emptier: emptier, dartScanner: dartScanner, secondDart: secondDart, warpImage: warpImage, settle: settle, boardLight: boardLight, barrelFinder: barrelFinder, setBarrel: setBarrel, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
+    buildMask: buildMask, tiles: tiles, tileChange: tileChange, boardSig: boardSig, boardShift: boardShift, findBoard: findBoard, boardFit: boardFit, alignBoard: alignBoard, classifyRG: classifyRG, motionCount: motionCount, detectDart: detectDart, findDart: findDart, ringFit: ringFit, fixRing: fixRing, emptier: emptier, dartScanner: dartScanner, pairUp: pairUp, secondDart: secondDart, warpImage: warpImage, settle: settle, boardLight: boardLight, barrelFinder: barrelFinder, setBarrel: setBarrel, fineBoard: fineBoard, dartMask: dartMask, viewAngle: viewAngle, poseOf: poseOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartCore = api;
