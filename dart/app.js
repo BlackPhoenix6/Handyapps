@@ -1154,7 +1154,7 @@
       return Promise.all([picOf(p.cur), picOf(p.ref)]).then(function (m) {
         if (tv !== t || tv.nr !== nr) return;
         var Hp = C.calibrate(p.pts), set = p.tips ? t.set && t.set.id === e.id ? t.set : { id: e.id, l: p.tips.map(function (a) { return { tip: a }; }) } : null, k = set ? Math.min(t.k, set.l.length - 1) : 0, own = set ? set.l[k].label ? set.l[k].tip : nearGoal(Hp, e, k, p.tips[k]) : p.tip, q = own ? { x: own[0], y: own[1] } : e.x != null ? C.apply(C.invert(Hp), e.x, e.y) : null, mid = C.apply(C.invert(Hp), 0, 0);
-        tv.set = set; tv.k = k; tv.cur = m[0]; tv.ref = m[1]; tv.H = Hp; tv.old = false; tv.fit = 1 / Math.max(m[0].width, m[0].height); tv.x = (q || mid).x; tv.y = (q || mid).y; tv.z = !q ? 1 : set && own !== p.tips[k] && !set.l[k].label ? 4 : 7; drawTip();
+        tv.set = set; tv.k = k; if (tv.mapOf !== e.id) { tv.map = tipMap(m[0], m[1]); tv.mapOf = e.id; } tv.cur = m[0]; tv.ref = m[1]; tv.H = Hp; tv.old = false; tv.fit = 1 / Math.max(m[0].width, m[0].height); tv.x = (q || mid).x; tv.y = (q || mid).y; tv.z = !q ? 1 : set && own !== p.tips[k] && !set.l[k].label ? 4 : 7; drawTip();
       });
     }).catch(function () { if (tv === t && tv.nr === nr) { tv.miss = (tv.miss || 0) + 1; if (tv.miss > 4) { away.text = 'Die Bilder lassen sich gerade nicht laden. Später noch mal versuchen.'; closeTipView(); renderAway(); return; } tv.i++; tv.k = 0; showTip(); } });
   }
@@ -1164,6 +1164,24 @@
     if (Math.hypot(b.x - g.x, b.y - g.y) < 30) return t; b = C.apply(C.invert(Hp), g.x, g.y); return [b.x, b.y];
   }
   function tipField() { var b = C.fixRing(tv.l[tv.i].rings || null, C.apply(tv.H, tv.x, tv.y)); return C.scoreAt(b.x, b.y).label; }
+  // Übersicht: Nur was seit dem Vorher-Bild neu ist, bleibt hell
+  function tipMap(cur, ref) {
+    var k = 320 / Math.max(cur.width, cur.height), w = Math.round(cur.width * k), h = Math.round(cur.height * k), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), n = w * h, i, j, x, y;
+    c.width = w; c.height = h; g.drawImage(ref, 0, 0, w, h); var b = g.getImageData(0, 0, w, h).data; g.drawImage(cur, 0, 0, w, h); var im = g.getImageData(0, 0, w, h), a = im.data, sa = 0, sb = 0, d = new Float32Array(n), on = new Uint8Array(n);
+    for (i = 0; i < 4 * n; i += 4) { sa += a[i] + a[i + 1] + a[i + 2]; sb += b[i] + b[i + 1] + b[i + 2]; }
+    var f = sb ? sa / sb : 1;   // Helligkeit angleichen
+    for (i = w; i < n - w; i++) {   // kleinster Unterschied zu den Nachbarn, damit Drähte und Zahlen nach einem Wackler dunkel bleiben
+      d[i] = 1e9; [0, -1, 1, -w, w].forEach(function (o) { var t = 0; for (j = 0; j < 3; j++) t += Math.abs(a[4 * i + j] - f * b[4 * (i + o) + j]); if (t < d[i]) d[i] = t; });
+    }
+    for (y = 2; y < h - 2; y++) for (x = 2; x < w - 2; x++) {
+      i = y * w + x; var s = (d[i] + d[i - 1] + d[i + 1] + d[i - w] + d[i + w]) / 5; if (s < Math.max(60, 0.3 * (a[4 * i] + a[4 * i + 1] + a[4 * i + 2]))) continue;
+      for (var v = -2; v <= 2; v++) for (var u = -2; u <= 2; u++) on[i + v * w + u] = 1;
+    }
+    for (i = 0; i < n; i++) for (j = 0; j < 3; j++) a[4 * i + j] = on[i] ? Math.min(255, a[4 * i + j] * 1.5 + 25) : a[4 * i + j] * 0.35;
+    g.putImageData(im, 0, 0); return c;
+  }
+  // Lage der Übersicht in der Ecke, in Bildpunkten der Zeichenfläche
+  function mapBox(W, Hh) { var k = (W > 2 * Hh ? 0.95 : 0.42) * Math.min(W, Hh) / Math.max(tv.map.width, tv.map.height); return { k: k * tv.map.width / tv.cur.width, w: tv.map.width * k, h: tv.map.height * k }; }
   function drawTip() {
     var c = $('tipsPic'), r = c.getBoundingClientRect(), d = Math.min(3, window.devicePixelRatio || 1), W = Math.round(r.width * d), Hh = Math.round(r.height * d), g = c.getContext('2d');
     if (c.width !== W || c.height !== Hh) { c.width = W; c.height = Hh; }
@@ -1181,7 +1199,11 @@
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (v) { g.moveTo(W / 2 + v[0] * 7 * d, Hh / 2 + v[1] * 7 * d); g.lineTo(W / 2 + v[0] * 26 * d, Hh / 2 + v[1] * 26 * d); });
       g.stroke();
     });
-    $('tipsInfo').textContent = 'Bild ' + (tv.i + 1) + ' von ' + tv.l.length + (tv.set ? ', Pfeil ' + (tv.k + 1) + ' von ' + tv.set.l.length + '. Zieh das Bild, bis seine Spitze genau im Kreuz sitzt.' : '. Zieh das Bild, bis die Spitze des neuen Pfeils genau im Kreuz sitzt.') + (away.fail ? ' ' + away.text : '');
+    var mb = mapBox(W, Hh); g.drawImage(tv.map, 0, 0, mb.w, mb.h); g.strokeStyle = '#fff'; g.lineWidth = d; g.strokeRect(0, 0, mb.w, mb.h);
+    g.save(); g.beginPath(); g.rect(0, 0, mb.w, mb.h); g.clip();
+    (tv.set ? tv.set.l : []).forEach(function (o, i) { if (i !== tv.k && o.label) ring(o.tip[0], o.tip[1], COL.gold, 5); }); ring(tv.x, tv.y, '#fff', 8); g.restore();
+    function ring(x, y, col, r) { [['#000', 4], [col, 2]].forEach(function (q) { g.strokeStyle = q[0]; g.lineWidth = q[1] * d; g.beginPath(); g.arc(x * mb.k, y * mb.k, r * d, 0, 7); g.stroke(); }); }
+    $('tipsInfo').textContent = 'Bild ' + (tv.i + 1) + ' von ' + tv.l.length + (tv.set ? ', Pfeil ' + (tv.k + 1) + ' von ' + tv.set.l.length + '. Setz das Kreuz genau auf die Spitze. Die Reihenfolge ist egal, jeder Pfeil bekommt einen Punkt.' : '. Setz das Kreuz genau auf die Spitze des neuen Pfeils. Er leuchtet in der kleinen Übersicht.') + (away.fail ? ' ' + away.text : '');
     $('tipsField').textContent = 'Im Kreuz: ' + tipField() + (want ? (tv.set ? ', gesteckt werden sollte: ' : ', eingetragen: ') + want : '');
     $('tipsNone').textContent = tv.set ? 'Pfeil fehlt' : 'Kein neuer Pfeil';
     $('tipsRef').setAttribute('aria-pressed', tv.old ? 'true' : 'false'); $('tipsRef').textContent = tv.old ? 'Nachher' : 'Vorher';
@@ -1230,7 +1252,7 @@
     });
     c.addEventListener('pointerup', function (ev) {
       if (!at || ev.pointerId !== at.id) return; var tap = at.sum < 5; at = null;
-      if (tap && tv && tv.cur) go(ev, function (s) { var q = c.getBoundingClientRect(); tv.x += (ev.clientX - q.left - q.width / 2) / s; tv.y += (ev.clientY - q.top - q.height / 2) / s; });   // Antippen holt die Stelle ins Kreuz
+      if (tap && tv && tv.cur) go(ev, function (s) { var q = c.getBoundingClientRect(), b = mapBox(q.width, q.height), px = ev.clientX - q.left, py = ev.clientY - q.top; if (px < b.w && py < b.h) { tv.x = px / b.k; tv.y = py / b.k; return; } tv.x += (ev.clientX - q.left - q.width / 2) / s; tv.y += (ev.clientY - q.top - q.height / 2) / s; });   // Antippen holt die Stelle ins Kreuz
     });
     c.addEventListener('pointercancel', function () { at = null; });
   })();
