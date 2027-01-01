@@ -92,8 +92,10 @@ def vorbereiten(log):
     """Beide Bilder gerade ziehen: 1 Bildpunkt = 440/512 mm, Scheibenmitte in der Bildmitte"""
     tips = {}
     for t in sorted((e for e in log.values() if e['kind'] == 'tip'), key=lambda e: e['ts']): tips[t['of']] = t
+    with open(os.path.join(HIER, 'korrektur.json'), encoding='utf8') as f: fest = json.load(f)      # falsch gesetzte Punkte: richtige Lage in mm, null = Bild weglassen
     liste = []
     for i, t in tips.items():
+        if i in fest and fest[i] is None: continue
         e = log.get(i)
         if not e or not e.get('img') or not e['img'].get('ref'): continue
         p = [a['tip'] for a in t['tips'] if a.get('tip')] if t.get('tips') else [t['tip']] if t.get('tip') else []
@@ -105,6 +107,8 @@ def vorbereiten(log):
         H = kalibriert(e['img']['pts'])
         liste.append(dict(id=i, ts=e['ts'], art=e['kind'], licht=e.get('lamp') or 'früher', pfeile=e.get('art') or '?', ringe=e.get('rings'),
                           mm=[anwenden(H, *a) for a in einzeln], H=H, img=e['img'], offen=e['kind'] == 'steck' and len(einzeln) < 3))
+    for e in liste:
+        if e['id'] in fest: e['mm'] = [tuple(p) for p in fest[e['id']]]
     liste.sort(key=lambda e: e['ts'])
 
     def eins(e):
