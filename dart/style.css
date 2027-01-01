@@ -437,3 +437,13 @@ label.chk{flex-direction:row;align-items:center;gap:10px;min-height:44px;font-si
 .sensman{margin-top:8px}
 .vers .ver{display:grid;grid-template-columns:34px 1fr;gap:8px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07);color:var(--txt);font-size:15px}
 .vers .ver b{font:800 20px/1.2 var(--display);color:var(--accent)}.vers .ver small{display:block;margin-top:2px;color:var(--dim);font-size:13px}
+
+#tips{z-index:22}
+#tipsPic{display:block;width:100%;height:min(92vw,52dvh);border-radius:var(--r-md);background:#000;touch-action:none;cursor:grab}
+#tips .hint{min-height:2.8em}
+.tiprow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.tipzoom{display:flex;gap:8px}.tipzoom button{min-width:48px}
+#tips .primary{width:100%}
+#tips .row button{padding-left:6px;padding-right:6px}
+#lampRow{padding:4px 0 12px}#lampRow>span{display:block;margin-bottom:8px}#lampRow small{display:block;color:var(--dim);margin-top:8px}
+#lampSeg button{font-size:19px;min-height:48px}

@@ -52,4 +52,6 @@ for (let i = 0; i < 40; i++) { const ds = [D(3, 20), D(3, 20), D(1, 1)], c = X.c
 
 const s = X.logSummary([{ kind: 'dart', found: 'S20' }, { kind: 'dart', found: 'S20', fix: { to: 'T20' }, img: {} }, { kind: 'dart', found: 'S20', fix: { to: 'S20' } }, { kind: 'unsure', fix: { to: 'S1' } }]);
 assert.deepStrictEqual(s, { darts: 3, wrong: 1, missed: 1, images: 1 });
+// Offene Pfeilspitzen: nur Fälle mit Bild, ohne bestätigte, neueste zuerst
+assert.deepStrictEqual(X.openTips([{ id: 'a', kind: 'dart', pic: 1 }, { id: 'b', kind: 'dart' }, { id: 'c', kind: 'missed', pic: 1, fix: { to: 'S5' } }, { id: 'd', kind: 'dart', pic: 1 }, { id: 'tip_d', kind: 'tip', of: 'd', none: 1 }]).map(e => e.id), ['c', 'a']);
 console.log('Kommentar-, Sprach- und Protokoll-Tests bestanden');

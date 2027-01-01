@@ -111,6 +111,15 @@
         <input type="checkbox" id="autoNext" checked>
       </label>
       <label class="switch">
+        <span>Trainingsbilder<small>Speichert von jedem Wurf der Kamera ein Bild, etwa 0,5 MB. Spiel einfach normal.</small></span>
+        <input type="checkbox" id="trainMode">
+      </label>
+      <div id="lampRow" class="hidden">
+        <span id="lampLab">Licht an der Scheibe</span>
+        <div class="segmented" id="lampSeg" role="group" aria-labelledby="lampLab"><button data-lamp="1" aria-pressed="false">1 Lampe</button><button data-lamp="2" aria-pressed="false">2 Lampen</button><button data-lamp="tag" aria-pressed="false">Tageslicht</button></div>
+        <small>Wird zu jedem Bild gespeichert. Stell es um, wenn du das Licht änderst.</small>
+      </div>
+      <label class="switch">
         <span>Kommentare<small>Sprüche zu guten, schlechten und kuriosen Würfen</small></span>
         <input type="checkbox" id="talk" checked>
       </label>
@@ -208,6 +217,14 @@
 <div id="stats" class="overlay hidden">
   <div class="ovbar"><h2>Statistik</h2><button id="statsClose" class="pill"><svg class="i"><use href="#i-close"/></svg>Schließen</button></div>
   <div id="statsBody"></div>
+</div>
+<div id="tips" class="overlay hidden" role="dialog" aria-label="Pfeilspitzen bestätigen">
+  <div class="ovbar"><h2>Pfeilspitzen</h2><button id="tipsClose" class="pill"><svg class="i"><use href="#i-close"/></svg>Fertig</button></div>
+  <p id="tipsInfo" class="hint" aria-live="polite"></p>
+  <canvas id="tipsPic" aria-label="Bild der Scheibe, zum Verschieben ziehen"></canvas>
+  <div class="tiprow"><b id="tipsField"></b><div class="tipzoom"><button id="tipsRef" class="ghost" aria-pressed="false">Vorher</button><button id="tipsOut" class="ghost" aria-label="Verkleinern">−</button><button id="tipsIn" class="ghost" aria-label="Vergrößern">+</button></div></div>
+  <button id="tipsOk" class="primary">Spitze sitzt im Kreuz</button>
+  <div class="row"><button id="tipsBack" class="ghost">Zurück</button><button id="tipsNone" class="ghost">Kein neuer Pfeil</button><button id="tipsSkip" class="ghost">Überspringen</button></div>
 </div>
 
 <div id="talkMsg" class="talk hidden" role="status"></div>

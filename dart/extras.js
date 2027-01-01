@@ -226,7 +226,13 @@
     return { darts: darts.length, wrong: darts.filter(function (e) { return e.fix && e.fix.to !== e.found; }).length, missed: l.filter(function (e) { return e.kind !== 'dart' && e.fix; }).length, images: l.filter(function (e) { return e.pic || e.img; }).length };
   }
 
-  var api = { TALK: TALK, mood: mood, clips: clips, event: event, comment: comment, parseCorrection: parseCorrection, KEY: KEY, createLog: createLog, logSummary: logSummary };
+  // Fälle mit Bild, deren Pfeilspitze noch niemand bestätigt hat, neueste zuerst
+  function openTips(l) {
+    var done = {}; l.forEach(function (e) { if (e.kind === 'tip') done[e.of] = 1; });
+    return l.filter(function (e) { return e.pic && !done[e.id]; }).reverse();
+  }
+
+  var api = { openTips: openTips, TALK: TALK, mood: mood, clips: clips, event: event, comment: comment, parseCorrection: parseCorrection, KEY: KEY, createLog: createLog, logSummary: logSummary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartExtras = api;
 })(typeof self !== 'undefined' ? self : this);

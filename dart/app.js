@@ -23,7 +23,7 @@
   var dragIdx = -1, autoTry = false, autoStable = null, rotSteps = 0, calAuto = false;
   var lightNow = 0, padCb = null, padMult = 1, track = null, zoomCaps = null, zoomTimer = null;
 
-  var X = window.DartExtras, log = X.createLog(window.indexedDB, 4000, 500, 300), shots = [];
+  var X = window.DartExtras, log = X.createLog(window.indexedDB, 5000, 500, 700), shots = [];
   var putRaw = log.put; log.put = function (e) { if (!e.v) e.v = VER; return putRaw(e); };   // mit welcher Version aufgezeichnet
 
   // ---------- Speicher & Spieler ----------
@@ -1069,8 +1069,78 @@
     log.all().then(function (l) {
       var s = X.logSummary(l), el = $('logInfo'); if (!el) return;
       el.textContent = s.darts || s.missed ? s.darts + ' Würfe erkannt, davon ' + s.wrong + ' korrigiert. ' + s.missed + ' nachgetragen. ' + s.images + (s.images === 1 ? ' Fall' : ' Fälle') + ' mit Bildern' + (s.images ? ', etwa ' + Math.ceil(s.images * 0.5) + ' MB' : '') + '.' : 'Noch keine Würfe mit der Kamera aufgezeichnet.';
+      var n = X.openTips(l).length, b = $('tipsOpen'), k = l.filter(function (e) { return e.kind === 'tip'; }).length;
+      b.disabled = !n; b.textContent = n ? 'Pfeilspitzen bestätigen (' + n + ' offen)' : 'Alle Pfeilspitzen bestätigt'; $('tipsDone').textContent = k ? k + ' schon geprüft.' : '';
     });
   }
+  // ---------- Pfeilspitzen bestätigen: Das Bild wird unter einem festen Kreuz verschoben, so verdeckt kein Finger die Spitze ----------
+  var tv = null;
+  function openTipView() {
+    log.all().then(function (l) { var q = X.openTips(l); if (!q.length) return; tv = { l: q, i: 0, nr: 0, n: 0 }; $('tips').classList.remove('hidden'); $('tips').scrollTop = 0; showTip(); });
+  }
+  function closeTipView() { tv = null; $('tips').classList.add('hidden'); showLogInfo(); shareSoon(); }
+  function picOf(src) { return new Promise(function (ok, no) { var m = new Image(); m.onload = function () { ok(m); }; m.onerror = no; m.src = src; }); }
+  function showTip() {
+    if (!tv) return;
+    if (tv.i >= tv.l.length) { closeTipView(); return; }
+    var e = tv.l[tv.i], nr = ++tv.nr, t = tv; tv.cur = null; drawTip();
+    log.pic(e.id).then(function (p) {
+      if (!p) throw 0;
+      return Promise.all([picOf(p.cur), picOf(p.ref)]).then(function (m) {
+        if (tv !== t || tv.nr !== nr) return;
+        var Hp = C.calibrate(p.pts), q = p.tip ? { x: p.tip[0], y: p.tip[1] } : e.x != null ? C.apply(C.invert(Hp), e.x, e.y) : null, mid = C.apply(C.invert(Hp), 0, 0);
+        tv.cur = m[0]; tv.ref = m[1]; tv.H = Hp; tv.old = false; tv.fit = 1 / Math.max(m[0].width, m[0].height); tv.x = (q || mid).x; tv.y = (q || mid).y; tv.z = q ? 7 : 1; drawTip();
+      });
+    }).catch(function () { if (tv === t && tv.nr === nr) { tv.i++; showTip(); } });
+  }
+  function tipField() { var b = C.fixRing(tv.l[tv.i].rings || null, C.apply(tv.H, tv.x, tv.y)); return C.scoreAt(b.x, b.y).label; }
+  function drawTip() {
+    var c = $('tipsPic'), r = c.getBoundingClientRect(), d = Math.min(3, window.devicePixelRatio || 1), W = Math.round(r.width * d), Hh = Math.round(r.height * d), g = c.getContext('2d');
+    if (c.width !== W || c.height !== Hh) { c.width = W; c.height = Hh; }
+    g.clearRect(0, 0, W, Hh);
+    ['tipsOk', 'tipsNone', 'tipsSkip'].forEach(function (k) { $(k).disabled = !tv.cur; }); $('tipsBack').disabled = !tv.i;
+    if (!tv.cur) { $('tipsInfo').textContent = 'Lade Bild…'; $('tipsField').textContent = ''; return; }
+    var e = tv.l[tv.i], s = Math.min(W, Hh) * tv.fit * tv.z, m = tv.old ? tv.ref : tv.cur, want = e.fix ? e.fix.to : e.found;
+    g.imageSmoothingEnabled = true; g.drawImage(m, W / 2 - tv.x * s, Hh / 2 - tv.y * s, m.width * s, m.height * s);
+    [['#000', 4], ['#fff', 1.5]].forEach(function (q) {   // Kreuz mit freier Mitte
+      g.strokeStyle = q[0]; g.lineWidth = q[1] * d; g.beginPath();
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (v) { g.moveTo(W / 2 + v[0] * 7 * d, Hh / 2 + v[1] * 7 * d); g.lineTo(W / 2 + v[0] * 26 * d, Hh / 2 + v[1] * 26 * d); });
+      g.stroke();
+    });
+    $('tipsInfo').textContent = 'Bild ' + (tv.i + 1) + ' von ' + tv.l.length + '. Zieh das Bild, bis die Spitze des neuen Pfeils genau im Kreuz sitzt.';
+    $('tipsField').textContent = 'Im Kreuz: ' + tipField() + (want ? ', eingetragen: ' + want : '');
+    $('tipsRef').setAttribute('aria-pressed', tv.old ? 'true' : 'false'); $('tipsRef').textContent = tv.old ? 'Nachher' : 'Vorher';
+  }
+  function saveTip(none) {
+    if (!tv || !tv.cur) return;
+    var e = tv.l[tv.i], o = { id: 'tip_' + e.id, ts: Date.now(), kind: 'tip', of: e.id };
+    if (none) o.none = 1; else { o.tip = [+tv.x.toFixed(1), +tv.y.toFixed(1)]; o.label = tipField(); }
+    log.put(o); tv.i++; showTip();
+  }
+  $('tipsOk').onclick = function () { saveTip(false); };
+  $('tipsNone').onclick = function () { saveTip(true); };
+  $('tipsSkip').onclick = function () { if (tv && tv.cur) { tv.i++; showTip(); } };
+  $('tipsBack').onclick = function () { if (tv && tv.i) { tv.i--; showTip(); } };
+  $('tipsClose').onclick = closeTipView;
+  $('tipsRef').onclick = function () { if (tv && tv.cur) { tv.old = !tv.old; drawTip(); } };
+  $('tipsIn').onclick = function () { if (tv && tv.cur) { tv.z = Math.min(14, tv.z * 1.6); drawTip(); } };
+  $('tipsOut').onclick = function () { if (tv && tv.cur) { tv.z = Math.max(1, tv.z / 1.6); drawTip(); } };
+  window.addEventListener('resize', function () { if (tv) drawTip(); });
+  (function () {
+    var c = $('tipsPic'), at = null;
+    function go(ev, f) { var s = Math.min(c.clientWidth, c.clientHeight) * tv.fit * tv.z; f(s); tv.x = Math.max(0, Math.min(tv.cur.width, tv.x)); tv.y = Math.max(0, Math.min(tv.cur.height, tv.y)); drawTip(); }
+    c.addEventListener('pointerdown', function (ev) { if (!tv || !tv.cur || at) return; at = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, sum: 0 }; try { c.setPointerCapture(ev.pointerId); } catch (e) {} });
+    c.addEventListener('pointermove', function (ev) {
+      if (!at || ev.pointerId !== at.id || !tv || !tv.cur) return;
+      var dx = ev.clientX - at.x, dy = ev.clientY - at.y; at.x = ev.clientX; at.y = ev.clientY; at.sum += Math.hypot(dx, dy);
+      go(ev, function (s) { tv.x -= dx / s; tv.y -= dy / s; });
+    });
+    c.addEventListener('pointerup', function (ev) {
+      if (!at || ev.pointerId !== at.id) return; var tap = at.sum < 5; at = null;
+      if (tap && tv && tv.cur) go(ev, function (s) { var q = c.getBoundingClientRect(); tv.x += (ev.clientX - q.left - q.width / 2) / s; tv.y += (ev.clientY - q.top - q.height / 2) / s; });   // Antippen holt die Stelle ins Kreuz
+    });
+    c.addEventListener('pointercancel', function () { at = null; });
+  })();
   function tabMore(c) {
     setTimeout(showLogInfo, 0);
     var names = {}; c.list.forEach(function (p) { names[p.id] = p.name; });
@@ -1084,8 +1154,8 @@
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>' +
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
     }).join('') + '</div>';
-    h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
-      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich kommt je Runde ein Wurf dazu, der stimmte. Bis zu 800 Fälle bleiben erhalten, danach fallen die ältesten weg. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
+    h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="tipsOpen" disabled>Pfeilspitzen bestätigen</button></div><p class="hint">Fürs KI-Training braucht jedes Bild die genaue Stelle der Spitze. <span id="tipsDone"></span></p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
+      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich kommt je Runde ein Wurf dazu, der stimmte, mit „Trainingsbilder“ auf dem Startbildschirm jeder. Bis zu 1200 Fälle bleiben erhalten, danach fallen die ältesten weg. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
     h += '<div data-ver>' + verHtml() + '</div>';
     if (cloud.on) h += sec('Online-Speicher') + '<div class="panel" data-cloud></div>';
     h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
@@ -1324,6 +1394,7 @@
       return;
     }
     if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
+    else if (id === 'tipsOpen') openTipView();
     else if (id === 'logSave') saveLog();
     else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(function () { shareNow(); }); } }
     else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
@@ -1476,12 +1547,13 @@
   // ---------- Fehlerprotokoll ----------
   // Jeder erkannte Wurf bekommt einen Eintrag; bei Korrekturen kommen die Bilder vorher/nachher dazu.
   function logId() { return Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+  var lamp = '';   // '1', '2' oder 'tag', siehe renderLamp
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, auto: sens.auto ? 1 : undefined, nose: r.nose == null ? undefined : +r.nose.toFixed(1), light: Math.round(lightNow), noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, auto: sens.auto ? 1 : undefined, nose: r.nose == null ? undefined : +r.nose.toFixed(1), light: Math.round(lightNow), lamp: lamp || undefined, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
-    shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) }); if (shots.length > 4) shots.shift();
+    shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi), tip: r.tip }); if (shots.length > 6) shots.shift();
     log.put(e);
   }
   // Nur der Ausschnitt mit der Scheibe, damit möglichst wenig vom Raum im Bild ist
@@ -1491,7 +1563,7 @@
     if (x1 <= x0 || y1 <= y0) return null;
     var c = document.createElement('canvas'), g = c.getContext('2d'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
     function jpg(a) { g.putImageData(new ImageData(new Uint8ClampedArray(a), W, Hs), -x0, -y0); return c.toDataURL('image/jpeg', 0.88); }
-    return { ref: jpg(s.ref), cur: jpg(s.cur), cam: { cx: s.cam.cx - x0, cy: s.cam.cy - y0, w: s.cam.w }, pts: s.pts.map(function (p) { return { x: +(p.x - x0).toFixed(2), y: +(p.y - y0).toFixed(2) }; }) };
+    return { ref: jpg(s.ref), cur: jpg(s.cur), tip: s.tip ? [+(s.tip.x - x0).toFixed(1), +(s.tip.y - y0).toFixed(1)] : undefined, cam: { cx: s.cam.cx - x0, cy: s.cam.cy - y0, w: s.cam.w }, pts: s.pts.map(function (p) { return { x: +(p.x - x0).toFixed(2), y: +(p.y - y0).toFixed(2) }; }) };
   }
   function shotOf(id) { return shots.filter(function (s) { return s.e.id === id; })[0]; }
   function saveFix(s, d, by, heard) {
@@ -1499,10 +1571,11 @@
     if (!s.e.img && s.e.fix.to !== s.e.found) { try { s.e.img = cropShot(s) || undefined; } catch (err) {} }
     log.put(s.e); shareSoon();
   }
-  // Zum Vergleich auch Bilder von einem unkorrigierten Wurf je Runde behalten
+  // Zum Vergleich auch Bilder von einem unkorrigierten Wurf je Runde behalten, mit „Trainingsbilder“ von allen
   function keepGood() {
-    var l = shots.filter(function (q) { return q.e.kind === 'dart' && !q.e.fix && !q.e.img && turn.darts.some(function (d) { return d.lid === q.e.id; }); }), s = l[Math.floor(Math.random() * l.length)];   // mal der erste, mal der dritte Pfeil
-    if (s) setTimeout(function () { try { s.e.img = cropShot(s) || undefined; } catch (err) {} log.put(s.e); }, 1200);
+    var l = shots.filter(function (q) { return q.e.kind === 'dart' && !q.e.fix && !q.e.img && turn.darts.some(function (d) { return d.lid === q.e.id; }); });
+    if (!$('trainMode').checked && l.length) l = [l[Math.floor(Math.random() * l.length)]];   // mal der erste, mal der dritte Pfeil
+    l.forEach(function (s, i) { setTimeout(function () { if (!s.e.img) { try { s.e.img = cropShot(s) || undefined; } catch (err) {} } log.put(s.e); }, 1200 + 700 * i); });
   }
   function logFix(old, d, by) { var s = old && old.lid && shotOf(old.lid); if (s) saveFix(s, d, by, heardNow); }
   // Wurf von Hand nachgetragen, obwohl die Kamera läuft: Sie hat ihn übersehen oder war unsicher
@@ -1511,8 +1584,8 @@
     if (!stream || !dmask || !det.baseline || align.lost) return false;
     var s = shots[shots.length - 1], known = !!s && s.e.kind === 'unsure' && !s.e.fix;
     if (!known) {
-      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, nr: turn.darts.length + 1, trail: recent(), thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
-      shots.push(s); if (shots.length > 4) shots.shift();
+      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, lamp: lamp || undefined, nr: turn.darts.length + 1, trail: recent(), thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
+      shots.push(s); if (shots.length > 6) shots.shift();
     }
     d.lid = s.e.id; saveFix(s, d, by || (heardNow ? 'Zusatz' : 'Nachgetragen'), heardNow);
     return known;
@@ -1982,6 +2055,16 @@
   function handSeen() { return det.handN >= 4; }
   function autoNext() { return $('autoNext').checked; }
   try { $('autoNext').checked = localStorage.getItem('dart.auto') !== '0'; } catch (e) {}
+  try { $('trainMode').checked = localStorage.getItem('dart.train') === '1'; } catch (e) {}
+  $('trainMode').onchange = function () { try { localStorage.setItem('dart.train', this.checked ? '1' : '0'); } catch (e) {} renderLamp(); };
+  // Licht an der Scheibe, nur für die Trainingsbilder
+  function renderLamp() {
+    $('lampRow').classList.toggle('hidden', !$('trainMode').checked); lamp = $('trainMode').checked ? lampPick : '';
+    [].forEach.call($('lampSeg').children, function (b) { var on = b.getAttribute('data-lamp') === lampPick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  }
+  var lampPick = ''; try { lampPick = localStorage.getItem('dart.lamp') || ''; } catch (e) {}
+  $('lampSeg').onclick = function (ev) { var b = ev.target.closest('[data-lamp]'); if (!b) return; lampPick = b.getAttribute('data-lamp'); try { localStorage.setItem('dart.lamp', lampPick); } catch (e) {} renderLamp(); };
+  renderLamp();
   $('autoNext').onchange = function () { try { localStorage.setItem('dart.auto', this.checked ? '1' : '0'); } catch (e) {} };
   setInterval(tick, 110);
 
