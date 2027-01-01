@@ -1675,7 +1675,7 @@
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, auto: sens.auto ? 1 : undefined, nose: r.nose == null ? undefined : +r.nose.toFixed(1), light: Math.round(lightNow), lamp: lamp || undefined, noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, auto: sens.auto ? 1 : undefined, nose: r.nose == null ? undefined : +r.nose.toFixed(1), light: Math.round(lightNow), lamp: lamp || undefined, art: artNow(), noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
     shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi), tip: r.tip }); if (shots.length > 6) shots.shift();
     log.put(e);
@@ -1708,7 +1708,7 @@
     if (!stream || !dmask || !det.baseline || align.lost) return false;
     var s = shots[shots.length - 1], known = !!s && s.e.kind === 'unsure' && !s.e.fix;
     if (!known) {
-      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, lamp: lamp || undefined, nr: turn.darts.length + 1, trail: recent(), thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
+      s = { e: { id: logId(), ts: Date.now(), kind: 'missed', found: null, lamp: lamp || undefined, art: artNow(), nr: turn.darts.length + 1, trail: recent(), thr: thr, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] }, cur: grabHi(), ref: det.baseline, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi) };
       shots.push(s); if (shots.length > 6) shots.shift();
     }
     d.lid = s.e.id; saveFix(s, d, by || (heardNow ? 'Zusatz' : 'Nachgetragen'), heardNow);
@@ -2150,7 +2150,7 @@
   }
   function snapStick(img, ref, hit, tl) {
     var goals = M.targets(players[cur].st), inv = C.invert(Hhi), e = { id: logId(), ts: Date.now(), kind: 'steck', goals: goals.map(function (g) { return g.t; }), found: hit.map(function (h) { return h ? seen(h.r).label : null; }),
-      rings: rings, thr: thr, light: Math.round(lightNow), lamp: lamp || undefined, angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      rings: rings, thr: thr, light: Math.round(lightNow), lamp: lamp || undefined, art: artNow(), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     try { e.img = cropShot({ cur: img, ref: ref, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi), tips: hit.map(function (h, i) { return h ? h.r.tip : C.apply(inv, goals[i].x, goals[i].y); }) }) || undefined; } catch (err) {}
     if (!e.img) { setStatus('Das Foto hat nicht geklappt. Bitte noch mal tippen.'); return; }
     log.put(e);
@@ -2234,8 +2234,13 @@
   function renderLamp() {
     $('lampRow').classList.toggle('hidden', !$('trainMode').checked); lamp = $('trainMode').checked ? lampPick : '';
     [].forEach.call($('lampSeg').children, function (b) { var on = b.getAttribute('data-lamp') === lampPick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    [].forEach.call($('artSeg').children, function (b) { var on = b.getAttribute('data-art') === artPick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   }
   var lampPick = ''; try { lampPick = localStorage.getItem('dart.lamp') || ''; } catch (e) {}
+  // Welche Pfeile: nur eindeutig, wenn einer allein spielt
+  var artPick = 'ich'; try { artPick = localStorage.getItem('dart.art') || 'ich'; } catch (e) {}
+  function artNow() { return $('trainMode').checked && players.length === 1 ? artPick : undefined; }
+  $('artSeg').onclick = function (ev) { var b = ev.target.closest('[data-art]'); if (!b) return; artPick = b.getAttribute('data-art'); try { localStorage.setItem('dart.art', artPick); } catch (e) {} renderLamp(); };
   $('lampSeg').onclick = function (ev) { var b = ev.target.closest('[data-lamp]'); if (!b) return; lampPick = b.getAttribute('data-lamp'); try { localStorage.setItem('dart.lamp', lampPick); } catch (e) {} renderLamp(); };
   renderLamp();
   $('autoNext').onchange = function () { try { localStorage.setItem('dart.auto', this.checked ? '1' : '0'); } catch (e) {} };
