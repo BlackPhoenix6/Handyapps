@@ -358,12 +358,16 @@
   function barrelNet() {
     if (barrel) return barrel;
     var B = typeof module !== 'undefined' && module.exports ? require('./barrel.js') : root.DartBarrel; if (!B) return null;
-    var s = atob(B.w), W = new Float32Array(s.length / 2);
-    for (var i = 0; i < W.length; i++) { var v = s.charCodeAt(2 * i) | s.charCodeAt(2 * i + 1) << 8; W[i] = (v > 32767 ? v - 65536 : v) * B.scale; }
-    return (barrel = { W: W, na: B.na, nc: B.nc, bias: B.bias });
+    function net(b) {
+      var s = atob(b.w), W = new Float32Array(s.length / 2);
+      for (var i = 0; i < W.length; i++) { var v = s.charCodeAt(2 * i) | s.charCodeAt(2 * i + 1) << 8; W[i] = (v > 32767 ? v - 65536 : v) * b.scale; }
+      return { W: W, bias: b.bias };
+    }
+    return (barrel = { all: net(B), kinds: (B.sorten || []).map(net), na: B.na, nc: B.nc });
   }
   function setBarrel(B) { barrel = null; if (typeof module !== 'undefined') Object.assign(require('./barrel.js'), B); }   // nur für Tests
   function mmScale(b2i) { var a = apply(b2i, 0, 0), b = apply(b2i, 50, 0), c = apply(b2i, 0, 50); return (Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - a.x, c.y - a.y)) / 100; }
+  var AHEAD = 3;   // Abzug, wenn vor der Spitze noch ein Barrel kommt
   function barrelFinder(cur, ref, w, h, Hm, cam) {
     var N = barrelNet(); if (!N || !Hm) return null;
     var b2i = invert(Hm), mm = mmScale(b2i), c0 = apply(b2i, 0, 0), pose = poseOf(b2i, w, h, cam); if (!pose || mm < 1.1) return null;   // zu grob aufgelöst
@@ -379,9 +383,9 @@
       raw[i + 3] = Math.min(1, Math.max(Math.abs(R - ref[i] * g[0]), Math.abs(G - ref[i + 1] * g[1]), Math.abs(B - ref[i + 2] * g[2])) / 60);
     }
     for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) for (c = 0, i = 4 * (y * w + x); c < 4; c++, i++) ch[i] = (2 * raw[i] + raw[i - 4] + raw[i + 4] + raw[i - 4 * w] + raw[i + 4 * w]) / 6;
-    var z = mm / 1.7, W = N.W, na = N.na, nc = N.nc;
-    function at(x0, y0, a) {
-      var ux = Math.cos(a) * z, uy = Math.sin(a) * z, s = N.bias, k = 0;
+    var z = mm / 1.7, na = N.na, nc = N.nc;
+    function score(M, x0, y0, a) {
+      var ux = Math.cos(a) * z, uy = Math.sin(a) * z, W = M.W, s = M.bias, k = 0;
       for (var p = 0; p < na; p++) for (var r = 0; r < nc; r++, k += 4) {
         var A = 2.5 * p - 14, C2 = 2 * r - 10, X = Math.round(x0 + A * ux - C2 * uy), Y = Math.round(y0 + A * uy + C2 * ux);
         X = X < 0 ? 0 : X >= w ? w - 1 : X; Y = Y < 0 ? 0 : Y >= h ? h - 1 : Y;
@@ -389,12 +393,34 @@
       }
       return s;
     }
-    function grid(s0, rad, step, da) {
+    function at(x0, y0, a) { return score(N.all, x0, y0, a); }
+    // Gemeinsames Modell und das der passenden Pfeilsorte zusammen
+    function atFine(x0, y0, a) { var s = score(N.all, x0, y0, a), k = -1e9; N.kinds.forEach(function (M) { k = Math.max(k, score(M, x0, y0, a)); }); return N.kinds.length ? (s + k) / 2 : s; }
+    // Liegt vor der vermuteten Spitze noch ein Barrel (zusammenhängende Änderung), sitzt sie am Heck desselben Pfeils
+    function ahead(t) {
+      var best = 0, a0 = dir(apply(Hm, t.x, t.y)), lo = Math.min(t.a, a0) - 0.42, hi = Math.max(t.a, a0) + 0.42;
+      for (var a = lo; a <= hi; a += 0.07) {
+        var ux = Math.cos(a) * z, uy = Math.sin(a) * z, run = 0;
+        for (var d = 9; d <= 112; d += 3) {
+          var X = Math.round(t.x - d * ux), Y = Math.round(t.y - d * uy), c1 = X >= 0 && Y >= 0 && X < w && Y < h ? ch[4 * (Y * w + X) + 3] : 0;
+          run = c1 > 0.45 ? run + 1 : Math.max(0, run - 2); if (run > best) best = run;
+        }
+      }
+      return AHEAD * Math.min(1, Math.max(0, best - 4) / 5);
+    }
+    function grid(s0, rad, step, da, f) {
+      f = f || at;
       var o = [];
-      for (var dx = -rad; dx <= rad + 0.01; dx += step) for (var dy = -rad; dy <= rad + 0.01; dy += step) for (var k = -1; k <= 1; k++) { var X = s0.x + dx * z, Y = s0.y + dy * z; o.push({ x: X, y: Y, a: s0.a + k * da, s: at(X, Y, s0.a + k * da) }); }
+      for (var dx = -rad; dx <= rad + 0.01; dx += step) for (var dy = -rad; dy <= rad + 0.01; dy += step) for (var k = -1; k <= 1; k++) { var X = s0.x + dx * z, Y = s0.y + dy * z; o.push({ x: X, y: Y, a: s0.a + k * da, s: f(X, Y, s0.a + k * da) }); }
       return o.sort(function (u, v) { return v.s - u.s; });
     }
-    function sharpen(s0) { var b = grid(s0, 3, 1, 0.07)[0]; return grid(b, 1, 0.5, 0.035)[0]; }
+    function sharpen(s0) { var b = grid(s0, 3, 1, 0.07)[0]; b = grid(b, 1, 0.5, 0.035, atFine)[0]; b.s -= ahead(b); return b; }
+    // Steckt die vermutete Spitze mitten auf dem Pfeil (Schaft, Flight)? Entlang der Achse nach der echten Spitze suchen
+    function slide(s0) {
+      var o = [];
+      for (var k = -1; k <= 1; k++) for (var d = 24; d <= 120; d += 3) for (var v = -6; v <= 6; v += 3) { var a = s0.a + 0.08 * k, X = s0.x - d * z * Math.cos(a) - v * z * Math.sin(a), Y = s0.y - d * z * Math.sin(a) + v * z * Math.cos(a); o.push({ x: X, y: Y, a: a, s: at(X, Y, a), off: s0.off || 0 }); }
+      return o.sort(function (u, v2) { return v2.s - u.s; }).slice(0, 3);
+    }
     // Richtung zum Heck an einer Stelle der Scheibe
     function dir(p, lean) { var a = pose(p.x, p.y, 0), b = pose(p.x + (lean ? lean[0] : 0) * 146, p.y + (lean ? lean[1] : 0) * 146, 146); return Math.atan2(b.y - a.y, b.x - a.x); }
     function lean(t) {   // Neigung, die zur Richtung im Bild passt
@@ -405,7 +431,7 @@
     return {
       ch: ch, mm: mm, at: at, lean: lean, pose: pose,
       near: function (seeds) {   // rund um vermutete Spitzen nachmessen
-        var l = []; seeds.forEach(function (s0) { l = l.concat(grid(s0, 24, 3, 0.14).slice(0, 4).map(function (t) { t.off = s0.off || 0; return t; })); });
+        var l = []; seeds.forEach(function (s0, k0) { l = l.concat(grid(s0, 24, 3, 0.14).slice(0, 4).map(function (t) { t.off = s0.off || 0; return t; })); if (k0 < 3) l = l.concat(slide(s0)); });
         l.sort(function (u, v) { return v.s - v.off - u.s + u.off; });
         return l.slice(0, 14).map(function (t) { var q3 = sharpen(t); q3.off = t.off; return q3; }).sort(function (u, v) { return v.s - v.off - u.s + u.off; });
       },
