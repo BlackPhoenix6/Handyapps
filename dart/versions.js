@@ -2,6 +2,7 @@
    sonst merkt die App auf dem Handy nichts von der neuen Version. */
 (function (root) {
 var L = [
+  { v: 43, at: "2027-01-01 22:01", text: "Zahlen am Rand werden viel seltener für Pfeile gehalten, vor allem bei mehreren Pfeilen und Rescan. In der Übersicht beim Prüfen leuchten Zahlen und Drähte nicht mehr mit." },
   { v: 42, at: "2027-01-01 21:46", text: "Spitzen prüfen: Eine kleine Übersicht zeigt, welcher Pfeil neu ist. Ein Klick darauf springt hin." },
   { v: 41, at: "2027-01-01 21:36", text: "KI-Training: Beim Prüfen am PC beginnt das Kreuz am Ziel, wenn die App daneben lag. Das Foto wartet, bis alle Pfeile an ihren Stellen stecken." },
   { v: 40, at: "2027-01-01 20:48", text: "Neu unter Custom: KI-Training in drei Teilen (normal werfen, auf Ziele werfen, Pfeile stecken). Die App macht die Fotos selbst. Die Spitzen prüfst du danach am PC mit Maus und Tastatur." },

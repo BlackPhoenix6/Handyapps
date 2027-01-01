@@ -1170,8 +1170,9 @@
     c.width = w; c.height = h; g.drawImage(ref, 0, 0, w, h); var b = g.getImageData(0, 0, w, h).data; g.drawImage(cur, 0, 0, w, h); var im = g.getImageData(0, 0, w, h), a = im.data, sa = 0, sb = 0, d = new Float32Array(n), on = new Uint8Array(n);
     for (i = 0; i < 4 * n; i += 4) { sa += a[i] + a[i + 1] + a[i + 2]; sb += b[i] + b[i + 1] + b[i + 2]; }
     var f = sb ? sa / sb : 1;   // Helligkeit angleichen
-    for (i = w; i < n - w; i++) {   // kleinster Unterschied zu den Nachbarn, damit Drähte und Zahlen nach einem Wackler dunkel bleiben
-      d[i] = 1e9; [0, -1, 1, -w, w].forEach(function (o) { var t = 0; for (j = 0; j < 3; j++) t += Math.abs(a[4 * i + j] - f * b[4 * (i + o) + j]); if (t < d[i]) d[i] = t; });
+    var near = []; for (y = -2; y <= 2; y++) for (x = -2; x <= 2; x++) near.push(y * w + x);
+    for (i = 2 * w + 2; i < n - 2 * w - 2; i++) {   // kleinster Unterschied zu den Nachbarn, damit Drähte und Zahlen nach einem Wackler dunkel bleiben
+      d[i] = 1e9; near.forEach(function (o) { var t = 0; for (j = 0; j < 3; j++) t += Math.abs(a[4 * i + j] - f * b[4 * (i + o) + j]); if (t < d[i]) d[i] = t; });
     }
     for (y = 2; y < h - 2; y++) for (x = 2; x < w - 2; x++) {
       i = y * w + x; var s = (d[i] + d[i - 1] + d[i + 1] + d[i - w] + d[i + w]) / 5; if (s < Math.max(60, 0.3 * (a[4 * i] + a[4 * i + 1] + a[4 * i + 2]))) continue;

@@ -570,8 +570,10 @@
     var LEN = 146, z = F.mm / 1.7, PULL = 0.15;
     function free(t) { var k = 0; for (var d = 10; d <= 50; d += 10) { var X = Math.round(t.x + d * z * Math.cos(t.a)), Y = Math.round(t.y + d * z * Math.sin(t.a)); if (X < 0 || Y < 0 || X >= w || Y >= h || mask[Y * w + X]) k++; } return k >= 4; }
     var seeds = r.cands.slice(0, 5).map(function (c) { var a = F.pose(c[1], c[2], 0), b = F.pose(c[1] + c[3] * LEN, c[2] + c[4] * LEN, LEN); return { x: a.x, y: a.y, a: Math.atan2(b.y - a.y, b.x - a.x), off: PULL * Math.min(12, r.cands[0][0] - c[0]) }; });   // off: Rückstand in der bisherigen Suche
-    var l = F.near(seeds).filter(free);
-    if (!l.length || l[0].s < NOSE) l = l.concat(F.all(mask).filter(free).map(function (t) { t.off = 1; return t; })).sort(function (u, v) { return v.s - v.off - u.s + u.off; });
+    // Zahlen und weißer Ring außen sind kontrastreich: Schon ein Pixel Versatz sieht dort wie ein Pfeil aus
+    function ring(t) { var q = apply(o.H, t.x, t.y); if (Math.hypot(q.x, q.y) > 174) t.s -= 1.5; return t; }
+    var l = F.near(seeds).filter(free).map(ring).sort(function (u, v) { return v.s - v.off - u.s + u.off; });
+    if (!l.length || l[0].s < NOSE) l = l.concat(F.all(mask).filter(free).map(function (t) { t.off = 1; return ring(t); })).sort(function (u, v) { return v.s - v.off - u.s + u.off; });
     var B = l[0]; r.nose = B ? B.s : 0;
     if (!B || B.s < NOSE) return r;
     function field(t) { var q = fixRing(o.rings, apply(o.H, t.x, t.y)); return scoreAt(q.x, q.y).label; }
