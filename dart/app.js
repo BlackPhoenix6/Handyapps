@@ -1153,10 +1153,15 @@
       var p = got.p, e = got.e; if (!p) throw 0; t.l[t.i] = e; get(t.i + 1);
       return Promise.all([picOf(p.cur), picOf(p.ref)]).then(function (m) {
         if (tv !== t || tv.nr !== nr) return;
-        var Hp = C.calibrate(p.pts), set = p.tips ? t.set && t.set.id === e.id ? t.set : { id: e.id, l: p.tips.map(function (a) { return { tip: a }; }) } : null, k = set ? Math.min(t.k, set.l.length - 1) : 0, own = set ? set.l[k].tip || p.tips[k] : p.tip, q = own ? { x: own[0], y: own[1] } : e.x != null ? C.apply(C.invert(Hp), e.x, e.y) : null, mid = C.apply(C.invert(Hp), 0, 0);
-        tv.set = set; tv.k = k; tv.cur = m[0]; tv.ref = m[1]; tv.H = Hp; tv.old = false; tv.fit = 1 / Math.max(m[0].width, m[0].height); tv.x = (q || mid).x; tv.y = (q || mid).y; tv.z = q ? 7 : 1; drawTip();
+        var Hp = C.calibrate(p.pts), set = p.tips ? t.set && t.set.id === e.id ? t.set : { id: e.id, l: p.tips.map(function (a) { return { tip: a }; }) } : null, k = set ? Math.min(t.k, set.l.length - 1) : 0, own = set ? set.l[k].label ? set.l[k].tip : nearGoal(Hp, e, k, p.tips[k]) : p.tip, q = own ? { x: own[0], y: own[1] } : e.x != null ? C.apply(C.invert(Hp), e.x, e.y) : null, mid = C.apply(C.invert(Hp), 0, 0);
+        tv.set = set; tv.k = k; tv.cur = m[0]; tv.ref = m[1]; tv.H = Hp; tv.old = false; tv.fit = 1 / Math.max(m[0].width, m[0].height); tv.x = (q || mid).x; tv.y = (q || mid).y; tv.z = !q ? 1 : set && own !== p.tips[k] && !set.l[k].label ? 4 : 7; drawTip();
       });
     }).catch(function () { if (tv === t && tv.nr === nr) { tv.miss = (tv.miss || 0) + 1; if (tv.miss > 4) { away.text = 'Die Bilder lassen sich gerade nicht laden. Später noch mal versuchen.'; closeTipView(); renderAway(); return; } tv.i++; tv.k = 0; showTip(); } });
+  }
+  // Beim Stecken ist das Ziel bekannt: Liegt der Fund weit daneben, beginnt das Kreuz am Ziel
+  function nearGoal(Hp, e, k, t) {
+    var g = M.aim(e.goals && e.goals[k]); if (!g) return t; var b = C.apply(Hp, t[0], t[1]);
+    if (Math.hypot(b.x - g.x, b.y - g.y) < 30) return t; b = C.apply(C.invert(Hp), g.x, g.y); return [b.x, b.y];
   }
   function tipField() { var b = C.fixRing(tv.l[tv.i].rings || null, C.apply(tv.H, tv.x, tv.y)); return C.scoreAt(b.x, b.y).label; }
   function drawTip() {
@@ -2097,7 +2102,7 @@
   function stick(now, tl, still) {
     if (!det.changed && det.still && now > det.look) { det.look = now + 1200; if (C.tileChange(tl, det.still, dim(10)) > moveLimit(tl.n)) det.changed = true; }
     // Stecken zwei sicher und ändert sich lange nichts, reicht das: Die fehlende Spitze wird am PC gesetzt
-    if (!det.changed && det.near && still > 15000 && det.near.n > 1) { var q = det.near; det.near = null; snapStick(q.img, q.ref, q.hit, tl); return; }
+    if (!det.changed && det.near && still > 7000 && det.near.n > 1) { var q = det.near; det.near = null; snapStick(q.img, q.ref, q.hit, tl); return; }
     if (!det.changed || still < 900 || now < det.hold) return;
     det.changed = false; det.still = tl; det.near = null;
     var force = det.force, img = grabHi(), ref = fitBare(), goals = M.targets(players[cur].st), mine = turn, found = [], next = null;
@@ -2113,11 +2118,10 @@
       det.scan = false;
       // Was noch an der Stelle vom letzten Foto steckt, wurde nicht umgesteckt
       var neu = found.filter(function (a) { return !(det.stuck || []).some(function (b) { return Math.hypot(a.x - b.x, a.y - b.y) < 12; }); });
-      var hit = C.pairUp(goals, neu), ok = neu.length === 3 && hit.every(function (h, i) { return h && Math.hypot(h.x - goals[i].x, h.y - goals[i].y) < 45; });
-      if (force || ok || neu.length === 3 && performance.now() - det.lastMotion > 5000) { det.force = false; snapStick(img, ref, hit, tl); return; }
-      if (neu.length === 3) { det.changed = true; det.hold = performance.now() + 2000; setStatus('3 Pfeile erkannt, gleich kommt das Foto'); return; }
-      det.near = { n: neu.length, img: img, ref: ref, hit: hit };
-      setStatus(neu.length + ' von 3 erkannt. Stecken alle? „Foto machen“ tippen.');
+      var hit = C.pairUp(goals, neu), good = hit.map(function (h, i) { return h && Math.hypot(h.x - goals[i].x, h.y - goals[i].y) < 35 ? h : null; }), n = good.filter(Boolean).length;
+      if (force || n === 3) { det.force = false; snapStick(img, ref, good, tl); return; }   // Funde weit weg von den Zielen sind meist Schatten oder eine Hand
+      det.near = { n: n, img: img, ref: ref, hit: good };
+      setStatus(n + ' von 3 erkannt. Stecken alle? „Foto machen“ tippen.');
     }
     setTimeout(step, 30);
   }
@@ -2127,7 +2131,7 @@
     try { e.img = cropShot({ cur: img, ref: ref, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi), tips: hit.map(function (h, i) { return h ? h.r.tip : C.apply(inv, goals[i].x, goals[i].y); }) }) || undefined; } catch (err) {}
     if (!e.img) { setStatus('Das Foto hat nicht geklappt. Bitte noch mal tippen.'); return; }
     log.put(e);
-    det.stuck = hit.filter(Boolean).map(function (h) { return { x: h.x, y: h.y }; }); det.near = null; det.still = tl;
+    det.stuck = hit.map(function (h, i) { return { x: (h || goals[i]).x, y: (h || goals[i]).y }; }); det.near = null; det.still = tl;
     turn.darts = goals.map(function (g, i) { return hit[i] ? seen(hit[i].r) : C.dart(g.m, g.n); });
     nextTurn(true);
   }

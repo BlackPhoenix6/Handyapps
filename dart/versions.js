@@ -2,6 +2,7 @@
    sonst merkt die App auf dem Handy nichts von der neuen Version. */
 (function (root) {
 var L = [
+  { v: 41, at: "2027-01-01 21:36", text: "KI-Training: Beim Prüfen am PC beginnt das Kreuz am Ziel, wenn die App daneben lag. Das Foto wartet, bis alle Pfeile an ihren Stellen stecken." },
   { v: 40, at: "2027-01-01 20:48", text: "Neu unter Custom: KI-Training in drei Teilen (normal werfen, auf Ziele werfen, Pfeile stecken). Die App macht die Fotos selbst. Die Spitzen prüfst du danach am PC mit Maus und Tastatur." },
   { v: 39, at: "2027-01-01 20:33", text: "Trainingsbilder: Auf Wunsch speichert die App von jedem Wurf ein Bild, mit Angabe zum Licht (1 Lampe, 2 Lampen, Tageslicht). Unter Statistik, Mehr bestätigst du danach die Pfeilspitzen fürs KI-Training." },
   { v: 38, at: "2027-01-01 20:05", text: "Pfeilspitze genauer: Die App hält Schaft und Flight seltener für die Spitze. Sie kennt jetzt silberne und kupferfarbene Darts und hat aus 82 weiteren Bildern gelernt." },

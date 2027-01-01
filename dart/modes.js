@@ -59,6 +59,11 @@
     var t = n === 25 ? (m === 2 ? 'Bull' : '25') : m === 1 ? 'S' + n + ' ' + ring : 'DT'[m - 2] + n, s = n === 25 ? (m === 2 ? 'Bull' : 'grüner Ring am Bull') : m === 1 ? n + ' ' + ring : (m === 3 ? 'Triple ' : 'Doppel ') + n;
     return { t: t + (wire ? ' am Draht' : ''), say: s + (wire ? ' am Draht' : ''), m: m, n: n, x: r * Math.sin(a), y: -r * Math.cos(a) };
   }
+  // Lage eines Ziels aus seinem Text, z. B. „S6 außen am Draht“
+  function aim(t) {
+    var q = /^(?:([SDT])(\d+)|(25)|(Bull))(?: (innen|außen))?( am Draht)?$/.exec(t || ''); if (!q) return null;
+    return q[1] ? spot({ S: 1, D: 2, T: 3 }[q[1]], +q[2], q[5] || 'außen', q[6]) : spot(q[4] ? 2 : 1, 25);
+  }
   function plan(seed) {
     if (planned.seed === seed) return planned;
     var a = seed >>> 0, all = [], thr = [], stick = [], bag = [], prev = [], r, k, i;
@@ -162,7 +167,7 @@
     return v.indexOf(best) === v.lastIndexOf(best) ? v.indexOf(best) : -1;
   }
   var GROUPS = [['Doppel und Finish üben', ['bob', 'dclock', 'c50', 'c121']], ['Genau zielen', ['clock', 'shanghai', 'halve']], ['Punkte und Duell', ['count', 'cricket']], ['Erkennung verbessern', ['train']]];
-  var api = { MODES: MODES, GROUPS: GROUPS, STARTS: [101, 121, 170, 201, 401, 601, 901, 1001], play: play, finish: finish, leader: leader, part: part, targets: targets };
+  var api = { MODES: MODES, GROUPS: GROUPS, STARTS: [101, 121, 170, 201, 401, 601, 901, 1001], play: play, finish: finish, leader: leader, part: part, targets: targets, aim: aim };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DartModes = api;
 })(typeof self !== 'undefined' ? self : this);

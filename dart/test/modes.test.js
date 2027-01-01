@@ -40,6 +40,7 @@ for (let seed = 1; seed < 200; seed++) {
 }
 A.deepStrictEqual(M.targets({ r: 25, seed: 7 }).map(t => t.t), M.targets({ r: 25, seed: 7 }).map(t => t.t));
 { const t = M.targets({ r: 10, seed: 7 })[0]; A.strictEqual(M.play('train', { r: 10, n: 0, seed: 7 }, [{ m: t.m, n: t.n }]).good, 1); }
+M.targets({ r: 20, seed: 7 }).concat(M.targets({ r: 21, seed: 7 }), M.aim('25'), M.aim('Bull')).forEach(t => A.deepStrictEqual(M.aim(t.t), t)); A.strictEqual(M.aim('Fehl'), null);
 // Rangfolge
 A.strictEqual(M.leader('bob', [{ p: 30 }, { p: 40 }]), 1); A.strictEqual(M.leader('bob', [{ p: 40 }, { p: 40 }]), -1);
 Object.keys(M.MODES).forEach(k => { const m = M.MODES[k], i = m.init(); A.deepStrictEqual(JSON.parse(JSON.stringify(i)), i); m.goal(i); m.show(i); m.info(i); A(M.GROUPS.some(q => q[1].includes(k)), k); });
