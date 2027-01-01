@@ -651,9 +651,9 @@
   // Knappe Entscheidung: zweitwahrscheinlichstes Feld mit einem Tipp übernehmen
   function hideAlt() { $('miniAlt').classList.add('hidden'); note(''); }
   // Unsicherer Fund: ein Tipp zählt ihn
-  function askNew(d) {
-    var b = $('miniAlt'); b.textContent = 'Unsicher. ' + d.label + ' zählen?'; b.classList.remove('hidden');
-    b.onclick = function () { hideAlt(); if (ev().done) return; logMissed(d, 'Vorschlag'); addDart(d); drawOverlay(); };
+  function askNew(d, second) {
+    var b = $('miniAlt'); b.textContent = (second || 'Unsicher.') + ' ' + d.label + ' zählen?'; b.classList.remove('hidden');
+    b.onclick = function () { hideAlt(); if (ev().done) return; if (!second) logMissed(d, 'Vorschlag'); addDart(d); drawOverlay(); };
   }
   function showAlt(d, i) {
     var b = $('miniAlt'); b.textContent = (i < turn.darts.length - 1 ? turn.darts[i].label + ' unsicher' : 'Unsicher') + '. War es ' + d.label + '?'; b.classList.remove('hidden');
@@ -1862,6 +1862,14 @@
     if ((r.status === 'none' || r.status === 'shadow') && (det.moved || r.light)) { det.moved = false; det.baseline = now2; det.still = tl; }
     if (r.status === 'shadow') { det.recheck = now + 1500; setStatus('Nur ein Schatten – bereit'); return; }
     if (r.status === 'none') { setStatus('Bereit – wirf!'); return; }
+    // Fund genau dort, wo schon ein gezählter Pfeil steckte: Ist die Scheibe leer, wurde er gezogen und nicht neu geworfen
+    if (r.status === 'dart' && det.empty && nearCounted(seen(r))) {
+      var gone = find(now2, det.empty).status;
+      if (gone === 'none' || gone === 'shadow') {
+        if (autoNext()) nextTurn(true); else { det.baseline = now2; det.still = tl; setStatus('Pfeile gezogen'); }
+        return;
+      }
+    }
     var before = det.baseline;
     det.baseline = now2; det.still = tl; det.handN = 0; det.onBoard = true; det.full = left || det.full; det.moved = false;
     // Diesen Pfeil hast du schon von Hand eingetragen
@@ -1875,12 +1883,18 @@
     lastTip = { x: vx, y: vy, label: d.label };
     logShot(d, r, now2, before);
     hideAlt(); addDart(d); drawOverlay();
+    det.hold = performance.now() + 1500; hiN = 0;   // kurze Pause, damit derselbe Pfeil nicht gleich noch mal gezählt wird. Ein Wurf in der Pause wird danach erkannt
     if (r.alt && r.margin < 1) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
-    // Zwei Würfe kurz hintereinander: den zweiten nicht mit ins neue Vergleichsbild übernehmen
+    // Zwei Würfe kurz hintereinander sind selten, meist ist es ein Schatten oder der Schaft: nur anbieten, nie selbst zählen
     var r2 = ev().done || !d.pos || r.light ? null : C.secondDart(now2, r.ref || C.settle(now2, before, HW, HH, Hhi), dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, d.pos, r.area);
-    if (r2) { r2.by = 'Doppelwurf'; var dd = seen(r2), t2 = fromHi(r2.tip); logShot(dd, r2, now2, before); lastTip = { x: t2.x, y: t2.y, label: dd.label }; addDart(dd, [d.pts]); drawOverlay(); }
+    if (r2 && r2.nose >= 3) {
+      var dd = seen(r2);
+      log.put({ id: logId(), ts: Date.now(), kind: 'second', found: dd.label, nr: turn.darts.length + 1, nose: +r2.nose.toFixed(1) });
+      if ($('miniAlt').classList.contains('hidden')) askNew(dd, 'Noch ein Pfeil?');
+    }
     setStatus('Falsch? Oben auf den Wurf tippen.');
   }
+  function nearCounted(d) { return !!d.pos && turn.darts.some(function (q) { return q.pos && Math.hypot(q.pos.x - d.pos.x, q.pos.y - d.pos.y) < 14; }); }
   function dartAt(b) { b = C.fixRing(rings, b); var d = C.scoreAt(b.x, b.y); d.x = Math.round(b.x); d.y = Math.round(b.y); return d; }
   // Wurf aus einem Fund; pos ist die Lage im Bild, damit ein Rescan denselben Pfeil wiedererkennt
   function seen(r) { var b = C.apply(Hhi, r.tip.x, r.tip.y), d = dartAt(b); if (r.lean) d.pos = { x: b.x, y: b.y, lean: r.lean }; return d; }

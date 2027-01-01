@@ -71,6 +71,9 @@ Neben 301, 501 und 701 öffnet „Custom“ weitere Startzahlen, ein Feld für e
 ## Spielen ohne Kamera
 Das Zahlenfeld bleibt offen: Doppel oder Dreifach antippen, dann die Zahl. Danach springt es auf „Einfach“ zurück. Ab vier Spielern stehen die Wartenden in schmalen Zeilen.
 
+## Keine doppelten Würfe
+Nach jedem gezählten Pfeil macht die Erkennung 1,5 Sekunden Pause. Findet sie im selben Bild einen zweiten Pfeil, bietet sie ihn nur zum Antippen an. Im Protokoll vom 1.1.2027 waren solche Funde fast immer Schatten oder Schaft. Liegt ein Fund dort, wo schon ein gezählter Pfeil steckte, und ist die Scheibe leer, wurde er gezogen und zählt nicht.
+
 ## Wenig Licht und Empfindlichkeit
 Dunkle Bilder hellt die App vor dem Vergleich auf und legt sie genau übereinander, wenn das Handy etwas verrutscht ist. Danach misst sie die Spitze mit einem gelernten Pfeilbild nach (`barrel.js`, siehe `tools/training`). Passt es nicht, etwa bei ganz anderen Pfeilen, gilt das Ergebnis der bisherigen Suche. Die Empfindlichkeit läuft automatisch und lässt sich im Spiel unter dem Kamerafenster umstellen.
 

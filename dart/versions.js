@@ -2,6 +2,7 @@
    sonst merkt die App auf dem Handy nichts von der neuen Version. */
 (function (root) {
 var L = [
+  { v: 37, at: "2027-01-01 19:37", text: "Ein Pfeil zählt nicht mehr doppelt, kurze Pause nach jedem Wurf, gezogene Pfeile nicht als neuer Wurf" },
   { v: 36, at: "2026-12-31 17:20", text: "Bis zu 800 Fälle mit Bildern sammeln statt 37, neue Bilder nur im WLAN hochladen" },
   { v: 35, at: "2026-12-31 16:53", text: "Pfeile bei wenig Licht genauer erkennen, Rescan verbessert, Empfindlichkeit automatisch und im Spiel einstellbar, Versionsverlauf" },
   { v: 34, at: "2026-12-31 16:33", text: "Zahlenfeld ohne Kamera immer offen, kompakte Ansicht ab vier Spielern" },
