@@ -9,3 +9,6 @@
 Stand 31.12.2026, 54 Bilder: richtiges Feld 44 statt 34, Spitze auf 5 Pixel genau 37 statt 26.
 
 Stand 01.01.2027, 136 Bilder (`lda4.py <Ordner> <Block> <Name>` lernt ein gemeinsames Modell und je eines pro Pfeilsorte, `pruefen.js` prüft die App damit auf ungesehenen Bildern). Auf den 82 neuen Bildern, Version 37 gegen 38: richtiges Feld 72 / 76, falsch gezählt 9 / 6, Spitze auf 4 Pixel genau 57 / 67. Auf ein Viertel abgedunkelt: 62 / 64, 16 / 13, 41 / 51. Die Vorausprüfung in `ahead` wurde anhand von Fehlern aus denselben Bildern eingestellt, die Zahlen sind deshalb eher günstig.
+
+## Neuronales Netz (`netz/`)
+`lernen.py <Code>` lädt die geprüften Bilder aus dem geteilten Protokoll, zieht sie gerade und lernt ein kleines U-Netz (fünffach geprüft, dann endgültig aus allen Bildern). `app_stand.json` enthält zum Vergleich die Funde der App-Version 44 in mm auf denselben Bildern. `seite.py` und `seite.html` zeigen den Verlauf. Bilder, Ergebnisse und der Code gehören nicht ins Repo.
