@@ -449,3 +449,5 @@ label.chk{flex-direction:row;align-items:center;gap:10px;min-height:44px;font-si
 #artSeg{grid-template-columns:1fr 1fr}#lampSeg+span{margin-top:14px}#lampSeg button,#artSeg button{font-size:19px;min-height:48px}
 @media (min-width:900px){#tips{padding-left:max(24px,calc(50vw - 560px));padding-right:max(24px,calc(50vw - 560px))}#tipsPic{height:50dvh}}
 .tipkeys{display:none}@media (hover:hover) and (pointer:fine){.tipkeys{display:block}}
+
+.kinum{display:block;font:800 40px/1.1 var(--display);color:var(--txt);margin-bottom:4px}

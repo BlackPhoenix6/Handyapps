@@ -83,6 +83,28 @@
     wait = { id: id, done: done, at: performance.now(), t: setTimeout(function () { wait = null; if (++slow > 1) off(); done(null); }, 6000) };
     worker.postMessage({ id: id, a: a, b: b }, [a.buffer, b.buffer]);
   }
-  var api = { N: N, plane: plane, boxOf: boxOf, peaks: peaks, judge: judge, many: many, start: start, run: run, get state() { return state; }, get ms() { return last; } };
+  // Tempo messen: derselbe Weg wie bei einem Wurf (Bilder gerade ziehen, rechnen, Hügel lesen), n-mal mit Testbildern.
+  // step(Anzahl fertig, n), end({ load, ms: [..] }) oder end(null)
+  function speed(n, step, end) {
+    var w = 1280, h = 720, img = new Uint8ClampedArray(4 * w * h), ms = [], t0 = performance.now(), load = 0, i;
+    for (i = 0; i < img.length; i++) img[i] = Math.random() * 255;
+    if (state !== 'bereit') load = 1;
+    start();
+    (function ready() {
+      if (state === 'fehler' || state === 'aus' || performance.now() - t0 > 120000) { end(null); return; }
+      if (state !== 'bereit') { setTimeout(ready, 100); return; }
+      if (load) load = Math.round(performance.now() - t0);
+      step(0, n);
+      (function next() {
+        var t = performance.now();
+        run(img, img, w, h, [0.7, 0, -448, 0, 0.7, -252, 0, 0, 1], [0, 0, w - 1, h - 1], function (P) {
+          if (!P) { end(null); return; }
+          ms.push(Math.round(performance.now() - t)); step(ms.length, n);
+          if (ms.length < n) setTimeout(next, 50); else end({ load: load, ms: ms });
+        });
+      })();
+    })();
+  }
+  var api = { N: N, speed: speed, plane: plane, boxOf: boxOf, peaks: peaks, judge: judge, many: many, start: start, run: run, get state() { return state; }, get ms() { return last; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DartNetz = api;
 })(typeof self !== 'undefined' ? self : this);

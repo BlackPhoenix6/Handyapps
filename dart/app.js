@@ -1058,6 +1058,21 @@
       '<div class="row"><button class="' + (old ? 'primary' : 'ghost') + '" data-verup="1">' + (old ? 'Jetzt aktualisieren' : 'Nach Update suchen') + '</button></div>' +
       '<details class="vers"' + (verOpen ? ' open' : '') + '><summary><svg class="i chev"><use href="#i-next"/></svg>Versionsverlauf</summary>' + VERS.map(function (v) { return '<div class="ver"><b>' + v.v + '</b><div>' + esc(v.text) + '<small>' + verDate(v.at) + '</small></div></div>'; }).join('') + '</details></div>';
   }
+  // Wie schnell rechnet das Netz auf diesem Gerät?
+  var kiText = '', kiBusy = false;
+  function kiShow(t) { kiText = t; if ($('kiInfo')) { $('kiInfo').innerHTML = t; $('kiTest').disabled = kiBusy; } }
+  function kiSpeed() {
+    if (kiBusy) return;
+    kiBusy = true; kiShow('KI wird geladen…');
+    Netz.speed(10, function (i, n) { kiShow('Messung ' + Math.min(i + 1, n) + ' von ' + n + '…'); }, function (r) {
+      kiBusy = false;
+      if (!r) { kiShow('Die KI ließ sich nicht laden oder war zu langsam. Prüf die Internetverbindung, lade die Seite neu und versuch es noch mal. Solange zählt die bisherige Erkennung.'); log.put({ id: logId(), ts: Date.now(), kind: 'tempo', text: 'Fehler' }); return; }
+      var a = r.ms.slice().sort(function (x, y) { return x - y; }), m = (a[4] + a[5]) / 2, s = function (v) { return (v / 1000).toFixed(2).replace('.', ',') + ' s'; };
+      kiShow('<b class="kinum">' + s(m) + '</b> pro Wurf. ' + (m < 700 ? 'Das ist schnell, beim Spielen merkst du davon kaum etwas.' : m < 1500 ? 'Das reicht gut zum Spielen.' : m < 3000 ? 'Das ist spürbar. Warte nach jedem Wurf kurz.' : 'Das ist langsam. Ohne KI-Erkennung geht es flüssiger.') +
+        '<br>Schnellste Messung ' + s(a[0]) + ', langsamste ' + s(a[9]) + '.' + (r.load ? ' Laden: ' + s(r.load) + '.' : ''));
+      log.put({ id: logId(), ts: Date.now(), kind: 'tempo', ms: Math.round(m), text: r.ms.join(' ') + ', Laden ' + r.load });
+    });
+  }
   function renderVer() { var b = document.querySelector('[data-ver]'); if (b) { var d = b.querySelector('details'); verOpen = !!(d && d.open); b.innerHTML = verHtml(); } }
   function checkVer() {
     return fetch('versions.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -1271,6 +1286,7 @@
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>' +
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
     }).join('') + '</div>';
+    h += sec('KI-Tempo') + '<div class="panel"><p id="kiInfo" class="hint" role="status">' + (kiText || 'Misst, wie lange dein Handy für einen Wurf rechnet. Dauert wenige Sekunden. Beim ersten Mal lädt die App dafür etwa 10 MB.') + '</p><div class="row"><button id="kiTest"' + (kiBusy ? ' disabled' : '') + '>Tempo testen</button></div></div>';
     h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="tipsOpen" disabled>Pfeilspitzen bestätigen</button></div><div data-away></div><p class="hint">Fürs KI-Training braucht jedes Bild die genaue Stelle der Spitze. <span id="tipsDone"></span></p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
       '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich kommt je Runde ein Wurf dazu, der stimmte, mit „Trainingsbilder“ auf dem Startbildschirm jeder. Bis zu 1200 Fälle bleiben erhalten, danach fallen die ältesten weg. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
     h += '<div data-ver>' + verHtml() + '</div>';
@@ -1512,6 +1528,7 @@
     }
     if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
     else if (id === 'tipsOpen') openTipView();
+    else if (id === 'kiTest') kiSpeed();
     else if (id === 'tipsAway') openAway();
     else if (id === 'logSave') saveLog();
     else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(function () { shareNow(); }); } }
