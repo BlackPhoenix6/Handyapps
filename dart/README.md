@@ -153,3 +153,12 @@ Ohne Zoom-Unterstützung erscheint die Leiste nicht – dann das Handy näher an
 ## Technik
 `core.js` (Geometrie, Wertung, Spiellogik, Scheiben- und Pfeilerkennung), `stats.js` (Spieler, Speicher, Statistik, Heatmap-Berechnung), `app.js` (Oberfläche).
 Tests: `for t in dart/test/*.test.js; do node $t; done` (Logik, gerenderte Scheiben mit Perspektive, Statistik).
+
+## KI-Erkennung
+`netz.onnx` ist ein kleines U-Netz aus `tools/training/netz`. `netz-worker.js` rechnet es mit onnxruntime-web (`vendor/ort`, MIT-Lizenz) im Hintergrund auf dem Handy, es werden keine Bilder verschickt. `netz.js` zieht das Kamerabild vor und nach dem Wurf gerade (512 x 512, 440 mm breit) und entscheidet zusammen mit `core.js`:
+
+- Netz ab 50 % sicher, oder ab 10 % und beide finden dieselbe Stelle: Der Wurf zählt dort, wo das Netz die Spitze sieht.
+- Sonst fragt die App nach.
+- Sieht `core.js` gar keinen Pfeil, muss das Netz 70 % sicher sein.
+
+An 394 geprüften Würfen, die das jeweilige Netz nicht kannte: rund 342 richtig, 17 falsch, 35 nicht gezählt. `core.js` allein: 314, 49, 31. Solange das Netz lädt, es ausfällt oder abgeschaltet ist, entscheidet `core.js` allein. Nach einem neuen Training `netz.onnx` ersetzen. Im Protokoll steht bei jedem Wurf `net` (Sicherheit), `app` (Ergebnis von `core.js`) und `ms` (Rechenzeit).

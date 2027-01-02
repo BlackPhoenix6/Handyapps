@@ -2,6 +2,7 @@
    sonst merkt die App auf dem Handy nichts von der neuen Version. */
 (function (root) {
 var L = [
+  { v: 45, at: "2027-01-02 01:15", text: "Neue KI-Erkennung, gelernt aus deinen geprüften Bildern. Sie gilt für Würfe, Rescan und das Stecken. Ist sie unsicher, fragt die App nach. Abschalten geht vor dem Spiel unter „KI-Erkennung“." },
   { v: 44, at: "2027-01-01 22:08", text: "Trainingsbilder: Neben dem Licht lässt sich auswählen, ob du mit deinen oder mit anderen Darts wirfst." },
   { v: 43, at: "2027-01-01 22:01", text: "Zahlen am Rand werden viel seltener für Pfeile gehalten, vor allem bei mehreren Pfeilen und Rescan. In der Übersicht beim Prüfen leuchten Zahlen und Drähte nicht mehr mit." },
   { v: 42, at: "2027-01-01 21:46", text: "Spitzen prüfen: Eine kleine Übersicht zeigt, welcher Pfeil neu ist. Ein Klick darauf springt hin." },

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var C = window.DartCore, SD = window.DartStats, M = window.DartModes;
+  var C = window.DartCore, SD = window.DartStats, M = window.DartModes, Netz = window.DartNetz;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
@@ -13,7 +13,7 @@
   var cfg = { start: 501, dbl: true, so: [], legs: 1, sets: 1 }, match = null;
   var players = [], cur = 0, turn = { start: 501, darts: [] }, history = [];
   var soundOn = true, lastTip = null, thr = 35;
-  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false, vt: -1, vtAt: 0, froze: false, keep: null, skip: null, retry: false, hold: 0, moved: false }, rings = null, bare = null, maskN = 1, tileB = 8;
+  var det = { prev: null, baseline: null, lastMotion: 0, changed: false, rebase: true, turnStart: true, empty: null, still: null, noise: [], moveN: 0, look: 0, handN: 0, onBoard: false, full: 0, want: 0, scan: false, vt: -1, vtAt: 0, froze: false, keep: null, skip: null, retry: false, hold: 0, moved: false, net: false }, rings = null, bare = null, maskN = 1, tileB = 8;
   function clearTurnState() { det.free = false; det.block = 0; det.keep = null; det.skip = null; det.retry = false; det.empty = null; det.onBoard = false; det.full = 0; det.handN = 0; det.recheck = 0; det.force = false; det.near = null; }
   var cs0 = getComputedStyle(document.documentElement);
   function cv(n, d) { return (cs0.getPropertyValue(n) || d).trim() || d; }
@@ -260,6 +260,7 @@
 
   // ---------- Kamera ----------
   async function startCamera() {
+    if (kiOn()) Netz.start();
     if (stream) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Kamera-Zugriff braucht https (oder localhost).');
     stream = await navigator.mediaDevices.getUserMedia({
@@ -1675,7 +1676,7 @@
   function logShot(d, r, curImg, refImg) {
     var e = { id: logId(), ts: Date.now(), kind: d ? 'dart' : 'unsure', found: d ? d.label : null, x: d ? d.x : null, y: d ? d.y : null, nr: turn.darts.length + 1,
       score: r.score == null ? null : +r.score.toFixed(2), margin: r.margin == null ? null : +r.margin.toFixed(2), alt: r.alt ? C.scoreAt(r.alt.x, r.alt.y).label : null,
-      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, rings: rings, thr: thr, auto: sens.auto ? 1 : undefined, nose: r.nose == null ? undefined : +r.nose.toFixed(1), light: Math.round(lightNow), lamp: lamp || undefined, art: artNow(), noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
+      lean: r.lean || null, by: r.by, mic: rec ? 1 : undefined, froze: det.froze || undefined, net: r.net == null ? undefined : +r.net.toFixed(2), app: r.was, ms: r.net == null ? undefined : Netz.ms, rings: rings, thr: thr, auto: sens.auto ? 1 : undefined, nose: r.nose == null ? undefined : +r.nose.toFixed(1), light: Math.round(lightNow), lamp: lamp || undefined, art: artNow(), noise: +moveLimit(maskN / tileB / tileB).toFixed(1), angle: Math.round(C.viewAngle(H, vw, vh)), size: [vw, vh], hi: [HW, HH] };
     if (d) d.lid = e.id;
     shots.push({ e: e, cur: curImg, ref: refImg, w: HW, h: HH, cam: camHi(), pts: calPts.map(toHi), tip: r.tip }); if (shots.length > 6) shots.shift();
     log.put(e);
@@ -1998,6 +1999,7 @@
       if (++det.moveN > 4) setStatus(handSeen() && det.onBoard ? 'Hand an der Scheibe' : 'Bewegung…');
       return;
     }
+    if (det.net) return;
     var still = now - det.lastMotion;
     det.moveN = 0;
     if (still > 250) addHi();
@@ -2046,15 +2048,38 @@
     if (done) { setStatus(left ? 'Pfeile ziehen, dann geht es weiter' : 'Runde fertig'); return; }
     // Es steckt weniger als vorher: Da wird gerade gezogen, kein neuer Wurf
     if (left !== null && det.full && left < (handSeen() ? 0.95 : 0.7) * det.full) {
-      if (!det.block) det.block = now;
-      if (now - det.block < 4000) { det.changed = true; det.hold = now + 900; hiN = 0; setStatus('Pfeile werden gezogen'); return; }
-      det.block = 0; det.handN = 0; det.full = left; det.baseline = now2; det.still = tl; setStatus('Bereit – wirf!'); return;   // es bleibt dabei: ab hier neu vergleichen
+      // Ohne Hand im Bild kann es auch ein Wurf sein, der alte Pfeile verdeckt: Das sieht das Netz
+      if (!handSeen() && kiOn() && Netz.state === 'bereit') { askNet(now2, tl, function (P, hands) { if (P && P[0] && P[0].v >= 0.7) landed(judged(find(now2, det.baseline), P), now2, tl, null, hands, P); else pulled(now2, tl, left); }); return; }
+      pulled(now2, tl, left); return;
     }
     var r = find(now2, det.baseline);
     if ((r.status === 'hand' || r.status === 'unsure') && shifted(frame)) { setStatus('Handy hat gewackelt. Einen Moment…'); return; }
     if (r.status === 'hand') { blocked(now, now2, tl, 'Hand oder großes Objekt im Bild'); return; }
     det.block = 0;
     if (r.status === 'unsure' && !det.retry) { det.retry = true; det.changed = true; det.hold = now + 500; hiN = 0; return; }   // mit frischem Bild noch mal versuchen
+    // Zweite Meinung vom gelernten Netz. Solange es rechnet, läuft nur die Bewegungserkennung weiter
+    if (kiOn() && Netz.state === 'bereit') { askNet(now2, tl, function (P, hands) { landed(P ? judged(r, P) : r, now2, tl, left, hands, P); }); return; }
+    landed(r, now2, tl, left, det.handN, null);
+  }
+  function askNet(now2, tl, then) {
+    var mine = turn, H0 = Hhi, n0 = turn.darts.length, hands = det.handN;
+    det.net = true;
+    Netz.run(now2, det.baseline, HW, HH, Hhi, Netz.boxOf(dmask, HW, HH), function (P) {
+      det.net = false;
+      if (turn !== mine || phase !== 'game' || Hhi !== H0 || turn.darts.length !== n0) { det.changed = true; return; }   // inzwischen hat sich etwas geändert
+      then(P, hands);
+    });
+  }
+  // Es steckt weniger als vorher
+  function pulled(now2, tl, left) {
+    var now = performance.now();
+    if (!det.block) det.block = now;
+    if (now - det.block < 4000) { det.changed = true; det.hold = now + 900; hiN = 0; setStatus('Pfeile werden gezogen'); return; }
+    det.block = 0; det.handN = 0; det.full = left; det.baseline = now2; det.still = tl; setStatus('Bereit – wirf!');   // es bleibt dabei: ab hier neu vergleichen
+  }
+  // Das Bild ist ausgewertet: zählen, nachfragen oder nichts tun. hands: so viele Bilder mit Hand gab es schon vor der Auswertung
+  function landed(r, now2, tl, left, hands, P) {
+    var now = performance.now();
     det.retry = false;
     var skip = det.skip; det.skip = null;
     if ((r.status === 'none' || r.status === 'shadow') && (det.moved || r.light)) { det.moved = false; det.baseline = now2; det.still = tl; }
@@ -2069,12 +2094,12 @@
       }
     }
     var before = det.baseline;
-    det.baseline = now2; det.still = tl; det.handN = 0; det.onBoard = true; det.full = left || det.full; det.moved = false;
+    det.baseline = now2; det.still = tl; det.handN = Math.max(0, det.handN - hands); det.onBoard = true; det.full = left || det.full; det.moved = false;
     // Diesen Pfeil hast du schon von Hand eingetragen
     if (skip && now < skip.until && (r.status === 'unsure' || nearField(seen(r), skip.d))) { setStatus('Bereit – wirf!'); return; }
     if (r.status === 'unsure') {
       logShot(null, r, now2, before); setStatus('Nicht sicher erkannt. „Rescan“ tippen oder den Wurf eintragen.');
-      if (r.tip && r.score > 4) askNew(seen(r));
+      if (r.tip && (r.ask == null ? r.score > 4 : r.ask)) askNew(seen(r));
       listenSoon(true); return;
     }
     var tipV = fromHi(r.tip), vx = tipV.x, vy = tipV.y, d = seen(r);
@@ -2084,13 +2109,38 @@
     det.hold = performance.now() + 1500; hiN = 0;   // kurze Pause, damit derselbe Pfeil nicht gleich noch mal gezählt wird. Ein Wurf in der Pause wird danach erkannt
     if (r.alt && r.margin < 1) { var ad = dartAt(r.alt); showAlt(ad, turn.darts.length - 1); }
     // Zwei Würfe kurz hintereinander sind selten, meist ist es ein Schatten oder der Schaft: nur anbieten, nie selbst zählen
-    var r2 = ev().done || !d.pos || r.light ? null : C.secondDart(now2, r.ref || C.settle(now2, before, HW, HH, Hhi), dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, d.pos, r.area);
+    var r2 = P || ev().done || !d.pos || r.light ? null : C.secondDart(now2, r.ref || C.settle(now2, before, HW, HH, Hhi), dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, d.pos, r.area);
+    if (P && P[1] && P[1].v >= 0.6 && !ev().done) askNew(seen({ tip: C.apply(C.invert(Hhi), P[1].x, P[1].y) }), 'Noch ein Pfeil?');
     if (r2 && r2.nose >= 3) {
       var dd = seen(r2);
       log.put({ id: logId(), ts: Date.now(), kind: 'second', found: dd.label, nr: turn.darts.length + 1, nose: +r2.nose.toFixed(1) });
       if ($('miniAlt').classList.contains('hidden')) askNew(dd, 'Noch ein Pfeil?');
     }
     setStatus('Falsch? Oben auf den Wurf tippen.');
+  }
+  // r.was: was die bisherige Erkennung allein gesagt hätte, fürs Protokoll
+  function judged(r, P) { var q = Netz.judge(r, P, Hhi); q.was = r.status === 'dart' ? seen(r).label : r.status; if (q.status === 'dart' && !q.lean) q.lean = lastLean; else if (q.lean) lastLean = q.lean; return q; }
+  var lastLean = [0, 0];
+  // Alle Pfeile auf einmal suchen: mit dem Netz, sonst wie bisher einen nach dem anderen. each(Fund) nach jedem, end(Funde, letzter Versuch) am Schluss
+  function scanAll(img, ref, known, room, ok, each, end) {
+    var found = [], next = null;
+    function step() {
+      if (!ok()) return;
+      if (!next) next = C.dartScanner(img, ref, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, known);
+      var f = found.length < room ? next() : null;
+      if (f) { found.push(f); each(found.length); setTimeout(step, 30); return; }
+      end(found, next.last);
+    }
+    if (!kiOn() || Netz.state !== 'bereit') { setTimeout(step, 30); return; }
+    setTimeout(function () {
+      if (!ok()) return;
+      Netz.run(img, ref, HW, HH, Hhi, Netz.boxOf(dmask, HW, HH), function (P) {
+        if (!ok()) return;
+        if (!P) { step(); return; }
+        var inv = C.invert(Hhi);
+        end(Netz.many(P, known).slice(0, room).map(function (p) { return { x: p.x, y: p.y, lean: lastLean, r: { status: 'dart', tip: C.apply(inv, p.x, p.y), lean: lastLean, net: p.v, margin: p.v < 0.5 ? 0.5 : 2 } }; }), null);
+      });
+    }, 30);
   }
   function nearCounted(d) { return !!d.pos && turn.darts.some(function (q) { return q.pos && Math.hypot(q.pos.x - d.pos.x, q.pos.y - d.pos.y) < 14; }); }
   function dartAt(b) { b = C.fixRing(rings, b); var d = C.scoreAt(b.x, b.y); d.x = Math.round(b.x); d.y = Math.round(b.y); return d; }
@@ -2128,25 +2178,20 @@
     if (!det.changed && det.near && still > 7000 && det.near.n > 1) { var q = det.near; det.near = null; snapStick(q.img, q.ref, q.hit, tl); return; }
     if (!det.changed || still < 900 || now < det.hold) return;
     det.changed = false; det.still = tl; det.near = null;
-    var force = det.force, img = grabHi(), ref = fitBare(), goals = M.targets(players[cur].st), mine = turn, found = [], next = null;
+    var force = det.force, img = grabHi(), ref = fitBare(), goals = M.targets(players[cur].st), mine = turn, found = [];
     if (!ref) { det.rebase = true; det.turnStart = true; return; }
     ref = C.settle(img, ref, HW, HH, Hhi);
     if (!force && C.emptier(img, ref, HW, HH, Hhi) > 0) { setStatus('Steck die drei Pfeile'); return; }
     det.scan = true; setStatus('Schaue hin…');
-    function step() {
-      if (turn !== mine || !det.scan || phase !== 'game') return;
-      if (!next) next = C.dartScanner(img, ref, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, []);
-      var f = found.length < 3 ? next() : null;
-      if (f) { found.push(f); setTimeout(step, 30); return; }
-      det.scan = false;
+    scanAll(img, ref, [], 3, function () { return turn === mine && det.scan && phase === 'game'; }, function () {}, function (all) {
+      found = all; det.scan = false;
       // Was noch an der Stelle vom letzten Foto steckt, wurde nicht umgesteckt
       var neu = found.filter(function (a) { return !(det.stuck || []).some(function (b) { return Math.hypot(a.x - b.x, a.y - b.y) < 12; }); });
       var hit = C.pairUp(goals, neu), good = hit.map(function (h, i) { return h && Math.hypot(h.x - goals[i].x, h.y - goals[i].y) < 35 ? h : null; }), n = good.filter(Boolean).length;
       if (force || n === 3) { det.force = false; snapStick(img, ref, good, tl); return; }   // Funde weit weg von den Zielen sind meist Schatten oder eine Hand
       det.near = { n: n, img: img, ref: ref, hit: good };
       setStatus(n + ' von 3 erkannt. Stecken alle? „Foto machen“ tippen.');
-    }
-    setTimeout(step, 30);
+    });
   }
   function snapStick(img, ref, hit, tl) {
     var goals = M.targets(players[cur].st), inv = C.invert(Hhi), e = { id: logId(), ts: Date.now(), kind: 'steck', goals: goals.map(function (g) { return g.t; }), found: hit.map(function (h) { return h ? seen(h.r).label : null; }),
@@ -2176,15 +2221,9 @@
     if (C.emptier(now, ref, HW, HH, Hhi) > 0) { stop('In der Scheibe steckt kein Pfeil.'); return; }
     det.scan = true;
     var known = turn.darts.filter(function (d) { return d.pos; }), blind = turn.darts.filter(function (d) { return !d.pos; });
-    var room = 3 - known.length, found = [], next = null;
-    function step() {
-      if (turn !== mine || !det.scan || phase !== 'game') return;
-      if (!next) next = C.dartScanner(now, ref, dmask, HW, HH, { thr: thr, H: Hhi, cam: camHi(), rings: rings }, known.map(function (d) { return d.pos; }));
-      var f = found.length < room ? next() : null;
-      if (f) { found.push(f); setStatus('Schaue noch mal hin… ' + found.length + ' gefunden'); setTimeout(step, 30); return; }
-      finish();
-    }
-    function finish() {
+    var room = 3 - known.length, found = [];
+    function finish(all, last) {
+      found = all;
       var list = found.map(function (f) { f.r.by = 'Rescan'; return { d: seen(f.r), r: f.r }; });
       // Von Hand eingetragene Würfe haben keine Lage: dem passenden Fund zuordnen, damit keiner doppelt zählt
       blind.forEach(function (b) {
@@ -2197,8 +2236,8 @@
       det.scan = false; det.keep = null; det.baseline = now; det.empty = ref; det.still = tl; det.rebase = false; det.turnStart = false; det.changed = false; det.handN = 0;
       if (lvl.status === 'changed') { det.onBoard = true; det.full = lvl.area; }
       if (!list.length) {
-        if (next.last && next.last.status === 'unsure') { next.last.by = 'Rescan'; logShot(null, next.last, now, ref); }
-        stop(next.last && next.last.status === 'hand' ? 'Etwas verdeckt die Scheibe. Bitte noch mal tippen.' : (turn.darts.length ? 'Kein weiterer' : 'Kein') + ' Pfeil gefunden. Fehlt einer? Über „Wurf“ eintragen.'); return;
+        if (last && last.status === 'unsure') { last.by = 'Rescan'; logShot(null, last, now, ref); }
+        stop(last && last.status === 'hand' ? 'Etwas verdeckt die Scheibe. Bitte noch mal tippen.' : (turn.darts.length ? 'Kein weiterer' : 'Kein') + ' Pfeil gefunden. Fehlt einer? Über „Wurf“ eintragen.'); return;
       }
       scanVoice = false;
       var pts = [], shaky = null, n = 0;
@@ -2214,7 +2253,7 @@
       if (shaky && turn.darts[shaky.i]) showAlt(shaky.d, shaky.i);
       setStatus((n === 1 ? '1 Pfeil' : n + ' Pfeile') + ' nachgetragen. Falsch? Oben antippen.');
     }
-    setTimeout(step, 30);
+    scanAll(now, ref, known.map(function (d) { return d.pos; }), room, function () { return turn === mine && det.scan && phase === 'game'; }, function (n) { setStatus('Schaue noch mal hin… ' + n + ' gefunden'); }, finish);
   }
   function find(a, b, quick) {
     function run(ref, t) { return C.findDart(a, ref, dmask, HW, HH, { thr: t, H: Hhi, cam: camHi(), rings: rings, quick: !!quick }); }
@@ -2226,6 +2265,9 @@
     return r;
   }
   function handSeen() { return det.handN >= 4; }
+  function kiOn() { return $('kiMode').checked; }
+  try { $('kiMode').checked = localStorage.getItem('dart.ki') !== '0'; } catch (e) {}
+  $('kiMode').onchange = function () { try { localStorage.setItem('dart.ki', this.checked ? '1' : '0'); } catch (e) {} if (this.checked && stream) Netz.start(); };
   function autoNext() { return $('autoNext').checked; }
   try { $('autoNext').checked = localStorage.getItem('dart.auto') !== '0'; } catch (e) {}
   try { $('trainMode').checked = localStorage.getItem('dart.train') === '1'; } catch (e) {}
