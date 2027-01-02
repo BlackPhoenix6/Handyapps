@@ -31,13 +31,14 @@
   var mem = {}, memStore = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } }, ls = memStore;
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
   var store = DartStats.createStore({ getItem: function (k) { return ls.getItem(k); }, setItem: function (k, v) { ls.setItem(k, v); cloudTouch(); } }), selected = store.selection(), gameLog = null;
+  var view = 'play', page = '';
   var statsModes = [], statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
   store.repairWins();
   // Bittet den Browser, die Daten bei Platzmangel nicht von selbst zu löschen
   try { navigator.storage.persist().catch(function () {}); } catch (e) {}
   // Beim allerersten Start die Spieler und Summen aus der alten App übernehmen (einmalig)
   if (window.DartLegacySeed && !ls.getItem('dart.seeded')) { store.importLegacy(window.DartLegacySeed); ls.setItem('dart.seeded', '1'); }
-  // „Ich“ vorbelegen, solange nichts gewählt ist (änderbar unter Statistik → Mehr)
+  // „Ich“ vorbelegen, solange nichts gewählt ist (änderbar unter Einstellungen → Spieler)
   if (!store.me()) { var meP = store.players().filter(function (p) { return p.name.toLowerCase() === 'arthur'; })[0]; if (meP) store.setMe(meP.id); }
   // Birgit und Renate beenden mit Single-Out (einmalig vorbelegt, danach gilt der Schalter)
   if (!ls.getItem('dart.soSeeded')) {
@@ -239,7 +240,8 @@
     $('zoomRow').classList.toggle('hidden', !zoomCaps || p !== 'cal');
     document.body.classList.toggle('ingame', p === 'game'); setBig(false);
     document.body.classList.toggle('nocam', !stream || p === 'setup');
-    $('btnNew').classList.toggle('hidden', p === 'setup');
+    $('btnNew').classList.toggle('hidden', p === 'setup'); $('btnStats').classList.toggle('hidden', p === 'setup');
+    document.body.classList.toggle('hasnav', p === 'setup'); $('statsClose').classList.toggle('hidden', p === 'setup');
     if (p === 'setup') renderPlayers();
     $('btnRecal').classList.toggle('hidden', !(p === 'game' && stream));
     drawOverlay();
@@ -844,7 +846,7 @@
 
   // ---------- Statistik ----------
   function fmt(v, d) { return (+v).toFixed(d == null ? 1 : d).replace('.', ','); }
-  var TABS = [['ueber', 'Überblick'], ['verlauf', 'Verlauf'], ['treffer', 'Treffer'], ['heat', 'Heatmap'], ['vergleich', 'Vergleich'], ['mehr', 'Mehr']];
+  var TABS = [['ueber', 'Überblick'], ['verlauf', 'Verlauf'], ['treffer', 'Treffer'], ['heat', 'Heatmap'], ['vergleich', 'Vergleich'], ['spiele', 'Spiele']];
   var PERIODS = [['all', 'Alle'], ['30', '30 Tage'], ['7', '7 Tage'], ['today', 'Heute']];
   var PNAME = { all: 'Alle', '30': 'Letzte 30 Tage', '7': 'Letzte 7 Tage', today: 'Heute' };
   var CH = window.DartCharts;
@@ -855,12 +857,95 @@
     else if (pid && list.some(function (p) { return p.id === pid; })) { statsPid = pid; statsTab = 'ueber'; }
     else if (store.me()) statsPid = store.me();
     else if (!statsPid || !list.some(function (p) { return p.id === statsPid; })) statsPid = (selected[0] && list.some(function (p) { return p.id === selected[0]; })) ? selected[0] : list[0].id;
-    $('stats').classList.remove('hidden'); $('stats').scrollTop = 0;
+    if (view !== 'stats') go('stats');
+    $('stats').scrollTop = 0;
     $('stats').style.setProperty('--ovh', document.querySelector('#stats .ovbar').offsetHeight + 'px');
     renderStats();
   }
   $('btnStats').onclick = function () { openStats(null); };
-  $('statsClose').onclick = function () { tipHide(); $('stats').classList.add('hidden'); };
+  $('statsClose').onclick = function () { go('play'); };
+
+  // ---------- Navigation: Spielen, Statistik, Einstellungen ----------
+  // Jede Ansicht steht im Browserverlauf, damit die Zurück-Taste des Handys eine Ebene zurückgeht
+  var PAGES = { ton: 'Ansage und Sprache', kamera: 'Kamera und Erkennung', training: 'KI-Training', spieler: 'Spieler', daten: 'Speicher und Sicherung', version: 'Version' };
+  function here() { var q = window.history.state; return q && q.v ? q : { v: 'play', p: '', d: 0 }; }
+  function go(v, p) {
+    var q = here(); p = p || '';
+    if (q.v === v && q.p === p) { apply(v, p); return; }
+    if (v === 'play') { apply('play', ''); if (q.d) window.history.go(-q.d); return; }
+    var deeper = q.v === 'play' || (v === 'cfg' && q.v === 'cfg' && !q.p), st = { v: v, p: p, d: deeper ? q.d + 1 : q.d };
+    if (deeper) window.history.pushState(st, ''); else window.history.replaceState(st, '');
+    apply(v, p);
+  }
+  function apply(v, p) {
+    var was = view + '/' + page; view = v; page = v === 'cfg' && PAGES[p] ? p : '';
+    tipHide(); $('stats').classList.toggle('hidden', v !== 'stats'); $('cfg').classList.toggle('hidden', v !== 'cfg');
+    [].forEach.call($('nav').children, function (b) { if (b.getAttribute('data-go') === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    if (v === 'cfg') {
+      $('cfgTitle').textContent = page ? PAGES[page] : 'Einstellungen'; $('cfgBack').classList.toggle('hidden', !page); $('cfgHome').classList.toggle('hidden', !!page);
+      [].forEach.call(document.querySelectorAll('[data-page]'), function (b) { b.classList.toggle('hidden', b.getAttribute('data-page') !== page); });
+      renderCfg();
+      if (page === 'training') { showLogInfo(); renderAway(); pullTips(); }
+      if (was !== view + '/' + page) { $('cfg').scrollTop = 0; $('cfgTitle').focus({ preventScroll: true }); }
+    } else if (v === 'play' && phase === 'setup') renderOuts(store.players());
+  }
+  window.addEventListener('popstate', function () {
+    var q = here(); if (tv && !q.t) closeTipView(true);
+    if (q.v === 'stats' && view !== 'stats') { view = 'stats'; apply('stats', ''); openStats(null); } else apply(q.v, q.p);
+  });
+  $('nav').onclick = function (e) { var b = e.target.closest('[data-go]'); if (!b) return; var v = b.getAttribute('data-go'); if (v === 'stats') openStats(null); else go(v); };
+  $('cfgBack').onclick = function () { window.history.back(); };
+  function renderCfg() {
+    if (view !== 'cfg') return;
+    var n = store.players().length, cs = !cloud.on ? 'Sicherung als Datei' : !cloud.ready ? 'Verbinde…' : !cloud.user ? 'Nicht angemeldet, alles liegt nur auf diesem Gerät' : cloud.state === 'err' ? 'Abgleich klappt gerade nicht' : 'Angemeldet, wird online gespeichert';
+    var info = { ton: (soundOn ? 'Ansage an' : 'Ansage aus') + ', Kommentare ' + ($('talk').checked ? 'an' : 'aus') + ($('voice').checked ? ', Sprachbefehle an' : ''), kamera: 'KI ' + ($('kiMode').checked ? 'an' : 'aus') + ', Empfindlichkeit ' + (sens.auto ? 'automatisch' : 'von Hand'),
+      training: $('trainMode').checked ? 'Trainingsbilder an' : 'Trainingsbilder aus', spieler: n === 1 ? '1 Spieler' : n + ' Spieler', daten: cs, version: 'Version ' + VER + (newest > VER ? ', Update ist da' : '') };
+    var icon = { ton: 'vol', kamera: 'camera', training: 'aim', spieler: 'user', daten: 'up', version: 'info' };
+    $('cfgHome').innerHTML = [['ton', 'kamera', 'training'], ['spieler', 'daten', 'version']].map(function (g) {
+      return '<div class="cfggroup">' + g.map(function (k) { return '<button class="cfgrow" data-cfg="' + k + '">' + ic(icon[k]) + '<span><b>' + PAGES[k] + '</b><small>' + info[k] + '</small></span><svg class="i chev"><use href="#i-next"/></svg></button>'; }).join('') + '</div>';
+    }).join('');
+    $('soundSw').checked = soundOn;
+    if (page === 'spieler') renderCfgPlayers();
+  }
+  function renderCfgPlayers() {
+    var me = store.me();
+    $('cfgPlayers').innerHTML = store.players().slice().sort(function (a, b) { return (b.id === me) - (a.id === me); }).map(function (p) {
+      var on = p.id === me;
+      return '<div class="cfgpl" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b><button class="pill' + (on ? ' on' : '') + '" data-pl="me" aria-pressed="' + on + '" aria-label="' + esc(p.name) + ' bin ich">Ich</button><button class="iconbtn" data-pl="name" aria-label="' + esc(p.name) + ' umbenennen">' + ic('edit') + '</button><button class="iconbtn danger" data-pl="del" aria-label="' + esc(p.name) + ' löschen">' + ic('trash') + '</button></div>';
+    }).join('') || '<div class="panel"><p class="hint">Noch keine Spieler.</p></div>';
+  }
+  $('cfg').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var id = b.id, pl = b.getAttribute('data-pl'), to = b.getAttribute('data-cfg');
+    if (to) { if (page) { window.history.replaceState({ v: 'cfg', p: to, d: here().d }, ''); apply('cfg', to); } else go('cfg', to); }
+    else if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
+    else if (id === 'importBtn') $('importFile').click();
+    else if (id === 'tipsOpen') openTipView();
+    else if (id === 'tipsAway') openAway();
+    else if (id === 'kiTest') kiSpeed();
+    else if (id === 'logSave') saveLog();
+    else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(function () { shareNow(); }); } }
+    else if (pl) {
+      var pid = b.parentNode.getAttribute('data-id'), p = store.players().filter(function (q) { return q.id === pid; })[0]; if (!p) return;
+      if (pl === 'me') store.setMe(pid);
+      else if (pl === 'name') { var nn = prompt('Neuer Name:', p.name); if (!nn || !store.renamePlayer(pid, nn)) return; }
+      else {
+        if (!confirm(p.name + ' mit allen Würfen und Statistiken löschen? Das lässt sich nicht rückgängig machen.')) return;
+        store.removePlayer(pid, true); selected = selected.filter(function (x) { return x !== pid; }); store.setSelection(selected); if (statsPid === pid) statsPid = null;
+      }
+      renderPlayers(); renderCfg();
+    }
+  });
+  $('importFile').onchange = function () {
+    var f = this.files && this.files[0], r = new FileReader(); if (!f) return;
+    r.onload = function () {
+      var ok = false; try { ok = store.importAll(JSON.parse(r.result)); } catch (er) {}
+      alert(ok ? 'Sicherung eingespielt.' : 'Die Datei ist keine gültige Darts-Sicherung.');
+      selected = store.selection(); renderPlayers(); renderCfg();
+    };
+    r.readAsText(f); this.value = '';
+  };
+  $('soundSw').onchange = function () { if (soundOn !== this.checked) $('btnSound').click(); };
 
   function ic(n) { return '<svg class="i"><use href="#i-' + n + '"/></svg>'; }
   function p2(n) { return ('0' + n).slice(-2); }
@@ -1054,7 +1139,7 @@
   function verDate(s) { return s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) + ', ' + s.slice(11) + ' Uhr'; }
   function verHtml() {
     var old = newest > VER;
-    return sec('Version') + '<div class="panel"><p><b>Version ' + VER + '</b> läuft auf diesem Gerät. <span class="dim">' + (old ? 'Version ' + newest + ' ist da.' : checked ? 'Das ist die neueste.' : 'Suche nach einer neueren…') + '</span></p>' +
+    return '<div class="panel"><p><b>Version ' + VER + '</b> läuft auf diesem Gerät. <span class="dim">' + (old ? 'Version ' + newest + ' ist da.' : checked ? 'Das ist die neueste.' : 'Suche nach einer neueren…') + '</span></p>' +
       '<div class="row"><button class="' + (old ? 'primary' : 'ghost') + '" data-verup="1">' + (old ? 'Jetzt aktualisieren' : 'Nach Update suchen') + '</button></div>' +
       '<details class="vers"' + (verOpen ? ' open' : '') + '><summary><svg class="i chev"><use href="#i-next"/></svg>Versionsverlauf</summary>' + VERS.map(function (v) { return '<div class="ver"><b>' + v.v + '</b><div>' + esc(v.text) + '<small>' + verDate(v.at) + '</small></div></div>'; }).join('') + '</details></div>';
   }
@@ -1076,7 +1161,7 @@
   function renderVer() { var b = document.querySelector('[data-ver]'); if (b) { var d = b.querySelector('details'); verOpen = !!(d && d.open); b.innerHTML = verHtml(); } }
   function checkVer() {
     return fetch('versions.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
-      var m = /\bv: (\d+)/.exec(t); if (!m) return; newest = +m[1]; checked = Date.now(); renderVer();
+      var m = /\bv: (\d+)/.exec(t); if (!m) return; newest = +m[1]; checked = Date.now(); renderVer(); renderCfg();
     }).catch(function () {});
   }
   // Alle Dateien frisch holen und neu starten. Je Version nur ein Versuch, damit nichts in einer Schleife lädt.
@@ -1085,7 +1170,7 @@
     var l = [].map.call(document.querySelectorAll('script[src],link[rel=stylesheet]'), function (n) { return n.src || n.href; }).filter(function (u) { return u.indexOf(location.origin) === 0; });
     Promise.all(l.concat(location.pathname).map(function (u) { return fetch(u, { cache: 'reload' }); })).then(function (rs) { if (rs.every(function (r) { return r.ok; })) location.reload(); }).catch(function () {});
   }
-  function autoVer() { if (document.hidden || Date.now() - checked < 60000) return; checkVer().then(function () { if (newest > VER && phase === 'setup' && $('stats').classList.contains('hidden') && document.activeElement.tagName !== 'INPUT') update(); }); }
+  function autoVer() { if (document.hidden || Date.now() - checked < 60000) return; checkVer().then(function () { if (newest > VER && phase === 'setup' && view === 'play' && document.activeElement.tagName !== 'INPUT') update(); }); }
   document.addEventListener('visibilitychange', autoVer);
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-verup]'); if (!b) return;
@@ -1117,8 +1202,8 @@
       startTips(X.openTips(l), function (e) { return log.pic(e.id).then(function (p) { return { e: e, p: p }; }); }, function (o) { log.put(o); });
     });
   }
-  function startTips(q, load, put) { if (!q.length) return; tv = { l: q, i: 0, k: 0, nr: 0, load: load, put: put, got: {} }; $('tips').classList.remove('hidden'); $('tips').scrollTop = 0; showTip(); }
-  function closeTipView() { if (away.wait) sendTips(); tv = null; $('tips').classList.add('hidden'); showLogInfo(); shareSoon(); }
+  function startTips(q, load, put) { if (!q.length) return; tv = { l: q, i: 0, k: 0, nr: 0, load: load, put: put, got: {} }; $('tips').classList.remove('hidden'); $('tips').scrollTop = 0; var q0 = here(); window.history.pushState({ v: q0.v, p: q0.p, d: q0.d + 1, t: 1 }, ''); showTip(); }
+  function closeTipView(popped) { if (popped !== true && here().t) { if (tv && !tv.end) { tv.end = true; window.history.back(); } return; } if (away.wait) sendTips(); tv = null; $('tips').classList.add('hidden'); showLogInfo(); shareSoon(); }
   // Am PC: Bilder ansehen, die das Handy geteilt hat. Bestätigte Spitzen gehen online zurück.
   var away = { busy: false, text: '', mine: [], wait: 0, code: '', sent: null };
   function awayCode() {
@@ -1273,8 +1358,7 @@
     });
     c.addEventListener('pointercancel', function () { at = null; });
   })();
-  function tabMore(c) {
-    setTimeout(showLogInfo, 0); setTimeout(renderAway, 0); setTimeout(pullTips, 0);
+  function tabGames(c) {
     var names = {}; c.list.forEach(function (p) { names[p.id] = p.name; });
     var mine = c.games.filter(function (g) { return g.turns.some(function (t) { return t.p === statsPid; }); }).slice(-20).reverse();
     var h = sec('Letzte Spiele');
@@ -1286,15 +1370,6 @@
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>' +
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
     }).join('') + '</div>';
-    h += sec('KI-Tempo') + '<div class="panel"><p id="kiInfo" class="hint" role="status">' + (kiText || 'Misst, wie lange dein Handy für einen Wurf rechnet. Dauert wenige Sekunden. Beim ersten Mal lädt die App dafür etwa 10 MB.') + '</p><div class="row"><button id="kiTest"' + (kiBusy ? ' disabled' : '') + '>Tempo testen</button></div></div>';
-    h += sec('Erkennung prüfen') + '<div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="tipsOpen" disabled>Pfeilspitzen bestätigen</button></div><div data-away></div><p class="hint">Fürs KI-Training braucht jedes Bild die genaue Stelle der Spitze. <span id="tipsDone"></span></p><div class="row"><button id="logSave" class="ghost">' + ic('down') + 'Protokoll speichern</button><button id="logClear" class="ghost danger">' + ic('trash') + 'Protokoll löschen</button></div>' +
-      '<p class="hint">Korrigierst du einen Wurf, merkt sich die App dazu das Bild der Scheibe vor und nach dem Wurf. Zum Vergleich kommt je Runde ein Wurf dazu, der stimmte, mit „Trainingsbilder“ auf dem Startbildschirm jeder. Bis zu 1200 Fälle bleiben erhalten, danach fallen die ältesten weg. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p>' + (cloud.on ? '<div data-logshare></div>' : '') + '</div>';
-    h += '<div data-ver>' + verHtml() + '</div>';
-    if (cloud.on) h += sec('Online-Speicher') + '<div class="panel" data-cloud></div>';
-    h += sec('Daten') + '<div class="panel">' + (store.me() === statsPid ? '<p class="hint">Du bist als „Ich“ gesetzt und erscheinst in der Statistik immer zuerst.</p>' : '<div class="row"><button id="meBtn" class="ghost">' + ic('check') + esc(c.pl.name) + ' ist „Ich“</button></div>') + '<div class="row"><button id="exportBtn" class="ghost">' + ic('down') + 'Sichern</button><button id="importBtn" class="ghost">' + ic('up') + 'Einspielen</button></div>' +
-      '<input type="file" id="importFile" accept="application/json,.json" class="hidden">' +
-      '<div class="row"><button id="renameBtn" class="ghost">' + ic('edit') + 'Umbenennen</button><button id="delBtn" class="ghost danger">' + ic('trash') + esc(c.pl.name) + ' löschen</button></div>' +
-      '<p class="hint">' + (cloud.user ? 'Deine Statistiken liegen in diesem Browser und in deinem Konto.' : 'Alles liegt nur in diesem Browser.') + ' Mit „Sichern“ erzeugst du eine Datei als Backup, z. B. vor einem Handywechsel.</p></div>';
     return h;
   }
 
@@ -1320,7 +1395,7 @@
     var single = statsModes.length > 0 && statsModes.every(function (k) { return k[0] === 'm'; });   // nur Übungsspiele
     if (!single) h += '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === statsTab) + '"' + (t[0] === statsTab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') + '</div>';
     postDraw = null;
-    var fn = single ? tabModes : { ueber: tabOverview, verlauf: tabTrend, treffer: tabHits, heat: tabHeat, vergleich: tabCompare, mehr: tabMore }[statsTab] || tabOverview;
+    var fn = single ? tabModes : { ueber: tabOverview, verlauf: tabTrend, treffer: tabHits, heat: tabHeat, vergleich: tabCompare, spiele: tabGames }[statsTab] || tabOverview;
     var row = $('modeRow'), rowX = row ? row.scrollLeft : 0;
     body.innerHTML = h + '<div id="tabpanel" role="tabpanel">' + fn(c) + '</div>';
     if ($('modeRow')) $('modeRow').scrollLeft = rowX;
@@ -1526,40 +1601,12 @@
       if (confirm('Dieses Spiel löschen? Es fließt dann nicht mehr in die Statistik ein.')) { store.dropOpen(ds.gdel); store.removeGame(ds.gdel); renderStats(); }
       return;
     }
-    if (id === 'exportBtn') saveJson(store.exportAll(), 'darts-backup-');
-    else if (id === 'tipsOpen') openTipView();
-    else if (id === 'kiTest') kiSpeed();
-    else if (id === 'tipsAway') openAway();
-    else if (id === 'logSave') saveLog();
-    else if (id === 'logClear') { if (confirm('Protokoll mit allen Bildern löschen?')) { shots = []; log.clear().then(showLogInfo).then(function () { shareNow(); }); } }
-    else if (id === 'meBtn') { store.setMe(statsPid); renderStats(); }
-    else if (id === 'importBtn') { $('importFile').click(); }
-    else if (id === 'renameBtn') {
-      var cur0 = store.players().filter(function (p) { return p.id === statsPid; })[0], nn = prompt('Neuer Name:', cur0 ? cur0.name : '');
-      if (nn && store.renamePlayer(statsPid, nn)) { renderStats(); renderPlayers(); }
-    } else if (id === 'delBtn') {
-      var pp = store.players().filter(function (p) { return p.id === statsPid; })[0];
-      if (pp && confirm(pp.name + ' mit allen Würfen und Statistiken löschen? Das lässt sich nicht rückgängig machen.')) {
-        store.removePlayer(statsPid, true); selected = selected.filter(function (x) { return x !== statsPid; }); store.setSelection(selected);
-        statsPid = null; renderPlayers(); openStats(null);
-      }
-    }
   });
   $('statsBody').addEventListener('change', function (e) {
     if (e.target.id === 'cmpSel') { cmpMetric = e.target.value; renderStats(); }
     else if (e.target.id === 'heatSpread') { heatSpread = e.target.checked; renderStats(); }
     else if (e.target.id === 'heatGameSel') { heatGame = e.target.value; renderStats(); }
     else if (e.target.id === 'heatZoomSel') { heatZoom = e.target.value; renderStats(); }
-    else if (e.target.id === 'importFile') {
-      var f = e.target.files && e.target.files[0]; if (!f) return;
-      var r = new FileReader();
-      r.onload = function () {
-        var ok = false; try { ok = store.importAll(JSON.parse(r.result)); } catch (er) {}
-        alert(ok ? 'Sicherung eingespielt.' : 'Die Datei ist keine gültige Darts-Sicherung.');
-        selected = store.selection(); renderPlayers(); renderStats();
-      };
-      r.readAsText(f);
-    }
   });
 
   // ---------- Online-Speicher (Firebase) ----------
@@ -1586,32 +1633,31 @@
     });
     return cloud.busy;
   }
-  function cloudHtml(home) {
+  function cloudHtml() {
     if (!cloud.ready) return '<p class="hint">' + (cloud.err ? esc(cloud.err) : 'Verbinde…') + '</p>';
     if (!cloud.user) return '<p class="hint">Melde dich mit deinem Google-Konto an, dann bleiben Spieler und Statistiken auch erhalten, wenn du das Handy wechselst oder Browserdaten löschst.</p>' +
       (cloud.err ? '<p class="err" role="alert">' + esc(cloud.err) + '</p>' : '') + '<div class="row"><button class="ghost" data-cl="in">' + ic('up') + 'Mit Google anmelden</button></div>';
     var st = cloud.sync.state(), at = st && st.uid === cloud.user.uid && st.at;
     var line = cloud.state === 'err' ? '<p class="err" role="alert">' + esc(cloud.err) + '</p>' : '<p class="hint" role="status">' + (cloud.state === 'busy' ? 'Wird abgeglichen…' : at ? 'Online gespeichert, zuletzt ' + dLong(at) + '.' : gameLog ? 'Der erste Abgleich folgt nach diesem Spiel.' : '') + '</p>';
-    if (home) return line;
     return '<p>Angemeldet als <b class="mail">' + esc(cloud.user.email || 'Google-Konto') + '</b></p>' + line +
       '<div class="row"><button class="ghost" data-cl="sync">' + ic('up') + 'Jetzt abgleichen</button><button class="ghost" data-cl="out">Abmelden</button></div>' +
       '<div class="row"><button class="ghost danger" data-cl="wipe">' + ic('trash') + 'Online-Daten löschen</button></div>' +
-      '<p class="hint">Gespeichert werden Spielernamen, Würfe und Ergebnisse, bei Google Firebase. Kamerabilder und das Protokoll bleiben auf dem Gerät, außer du teilst das Protokoll unter „Erkennung prüfen“.</p>';
+      '<p class="hint">Gespeichert werden Spielernamen, Würfe und Ergebnisse, bei Google Firebase. Kamerabilder und das Protokoll bleiben auf dem Gerät, außer du teilst das Protokoll unter „KI-Training“.</p>';
   }
   function renderCloud() {
     if (!cloud.on) return;
-    var h = $('cloudHome'), p = document.querySelector('[data-cloud]');
-    h.classList.remove('hidden'); h.innerHTML = '<h2>Online-Speicher</h2>' + cloudHtml(true);
-    if (p) p.innerHTML = cloudHtml(false);
+    var p = document.querySelector('[data-cloud]');
+    if (p) p.innerHTML = cloudHtml();
+    renderCfg();
     renderShare(); renderAway();
   }
   // ----- Protokoll online teilen -----
   var share = { busy: null, err: '', timer: null, again: false, left: 0 };
   function leftText() { return share.left ? 'Wird hochgeladen… Noch ' + share.left + (share.left === 1 ? ' Fall' : ' Fälle') + ' mit Bildern.' : 'Wird hochgeladen…'; }
   function renderShare() {
-    var p = document.querySelector('[data-logshare]'); if (!p) return;
+    var p = document.querySelector('[data-logshare]'); if (!p || !cloud.on) return;
     var s = cloud.user && cloud.share.state(); if (s && s.uid !== cloud.user.uid) s = null;
-    p.innerHTML = '<h3>Protokoll online teilen</h3>' + (!cloud.user ? '<p class="hint">Dafür musst du unten beim Online-Speicher angemeldet sein.</p>'
+    p.innerHTML = '<h3>Protokoll online teilen</h3>' + (!cloud.user ? '<p class="hint">Dafür musst du angemeldet sein.</p><div class="row"><button class="ghost" data-cfg="daten">Zum Online-Speicher</button></div>'
       : !s ? '<p class="hint">Lädt das Protokoll mit den Bildern der Scheibe und erkannten Sprachbefehlen hoch und hält es aktuell. Lesen kann es jeder, der den Code hat.</p><div class="row"><button class="ghost" data-ls="on">' + ic('up') + 'Teilen einschalten</button></div>'
       : '<p class="hint">Code zum Weitergeben:</p><p><b class="mail" id="shareCode">' + s.code + '</b></p><div class="row"><button class="ghost" data-ls="copy">Code kopieren</button><button class="ghost" data-ls="now"' + (share.busy ? ' disabled' : '') + '>' + ic('up') + 'Jetzt hochladen</button></div>' +
         '<div class="row"><button class="ghost danger" data-ls="off">' + ic('trash') + 'Teilen beenden und online löschen</button></div>' +
@@ -2311,5 +2357,8 @@
   try { if (localStorage.getItem('dart.ver') !== String(VER)) { localStorage.setItem('dart.ver', VER); log.put({ id: logId(), ts: Date.now(), kind: 'version' }); setTimeout(shareSoon, 5000); } } catch (e) {}
   // Zum Testen von außen
   startCloud();
+  renderVer(); $('cloudSec').classList.toggle('hidden', !cloud.on);
+  // Nach dem Neuladen dort weitermachen, wo man war
+  (function () { var q = here(); if (q.t) window.history.replaceState(q = { v: q.v, p: q.p, d: q.d }, ''); if (q.v === 'stats') openStats(null); if (q.v !== 'play') apply(q.v, q.p); })();
   window.__dart = { cloud: cloud, setZoom: setZoom, get state() { return { phase: phase, players: players, turn: turn, calPts: calPts, H: H }; } };
 })();

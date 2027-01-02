@@ -44,13 +44,13 @@ Unter Statistik, Mehr lassen sich die **Pfeilspitzen bestätigen**. Jede Antwort
 - Eine Hand oder ein Schatten allein genügt nicht, und solange noch Pfeile stecken, wartet sie.
 - Wurden weniger als 3 Würfe erkannt, steht das nach dem Wechsel oben. **Zurück** holt die Runde zum Nachtragen zurück.
 - Nach einem Sieg wechselt sie nicht von selbst.
-- Abschalten: Startbildschirm, „Automatisch weiter“.
+- Abschalten: Einstellungen → Kamera und Erkennung, „Automatisch weiter“.
 
 ## Checkout-Hilfe
 Ab 170 Rest zeigt die App unter der Restzahl einen Weg zum Finish, passend zu den Darts, die in der Runde noch übrig sind, zum Beispiel „Finish T20 T20 Bull“ oder „Finish T19 D12“. Bevorzugt werden kurze Wege, T20 und T19 zum Aufbauen und gut teilbare Doppel wie D16 und D20. Bei Restzahlen ohne möglichen Weg (etwa 169 oder 159) erscheint kein Vorschlag.
 
 ## Statistik im Überblick
-Der Spieler „Ich“ steht in der Statistik immer zuerst und ist beim Öffnen vorgewählt. Voreingestellt ist Arthur. Ändern kannst du das unter „Mehr“ mit „… ist Ich“. Oben wählst du den Spieler und den Zeitraum (Alle, 30 Tage, 7 Tage, Heute). Darunter gibt es sechs Reiter, die Leiste bleibt beim Scrollen stehen:
+Der Spieler „Ich“ steht in der Statistik immer zuerst und ist beim Öffnen vorgewählt. Voreingestellt ist Arthur. Ändern kannst du das unter Einstellungen → Spieler mit „Ich“. Oben wählst du den Spieler und den Zeitraum (Alle, 30 Tage, 7 Tage, Heute). Darunter gibt es sechs Reiter, die Leiste bleibt beim Scrollen stehen:
 - **Überblick:** Ø 3-Dart, Form der letzten 5 Spiele, Siege, höchste Aufnahme, 180er, Finish, Doppel- und Triple-Quote, überworfene Aufnahmen.
 - **Verlauf:** Ø pro Spiel und Doppelquote pro Spiel als Linie, dazu wie oft du in welcher Punktegruppe pro Aufnahme gelandet bist.
 - **Treffer:** Verteilung Single/Double/Triple, Treffer je Feld (1 bis 20 und Bull), Doppelquote je Feld, Punkte pro 1./2./3. Pfeil, meistgetroffene Felder.
@@ -66,7 +66,7 @@ Beim allerersten Start legt die App die 9 Spieler der alten Darts-App an (Zoe, I
 Einzelne Würfe gibt es aus der alten App nicht. Verlauf, Treffer, Heatmap, Triple-20-Quote und „Überworfen“ zeigen deshalb nur neue Spiele. Die Zahlen stammen aus Screenshots (`legacy-seed.js`).
 
 ## Wann wird gespeichert?
-Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browsers. Wurde ein Spiel ohne Sieger beendet, steht es unter „Statistik → Mehr“ als „offen“, dort lässt sich der Sieger nachtragen. Kann die App nicht speichern, zeigt sie im Spiel eine Warnung.
+Nach jedem Wurf, jeder Korrektur und sofort beim Sieg, im Speicher dieses Browsers. Wurde ein Spiel ohne Sieger beendet, steht es unter „Statistik → Spiele“ als „offen“, dort lässt sich der Sieger nachtragen. Kann die App nicht speichern, zeigt sie im Spiel eine Warnung.
 
 ## Custom und Übungsspiele
 Neben 301, 501 und 701 öffnet „Custom“ weitere Startzahlen, ein Feld für eine eigene Zahl und Übungsspiele: Bob’s 27, Doppel-Runde, Finish-Leiter, 121 Checkout, Rund um die Uhr, Shanghai, Halbieren, High Score und Cricket. Die Regeln stehen in `modes.js`. Ergebnisse von Übungsspielen erscheinen in der Statistik getrennt und ändern den Schnitt nicht. Als bestes Leg zählen nur Spiele ab 301.
@@ -81,7 +81,7 @@ Nach jedem gezählten Pfeil macht die Erkennung 1,5 Sekunden Pause. Findet sie i
 Dunkle Bilder hellt die App vor dem Vergleich auf und legt sie genau übereinander, wenn das Handy etwas verrutscht ist. Danach misst sie die Spitze mit einem gelernten Pfeilbild nach (`barrel.js`, siehe `tools/training`). Passt es nicht, etwa bei ganz anderen Pfeilen, gilt das Ergebnis der bisherigen Suche. Die Empfindlichkeit läuft automatisch und lässt sich im Spiel unter dem Kamerafenster umstellen.
 
 ## Version
-`versions.js` ist der Versionsverlauf unter Statistik → Mehr. Bei jeder Veröffentlichung kommt oben eine Zeile dazu. Die App vergleicht sie mit der Datei auf dem Server und lädt sich auf dem Startbildschirm selbst neu.
+`versions.js` ist der Versionsverlauf unter Einstellungen → Version. Bei jeder Veröffentlichung kommt oben eine Zeile dazu. Die App vergleicht sie mit der Datei auf dem Server und lädt sich auf dem Startbildschirm selbst neu.
 
 ## Licht und Hände
 Ändert sich auf einem Teil der Scheibe das Licht, passt die App das Vergleichsbild Fläche für Fläche an. Eine Hand erkennt sie daran, dass Drähte und Felder darunter verschwinden. Bleibt etwas länger als vier Sekunden ganz ruhig, geht es mit einem neuen Vergleichsbild weiter.
@@ -96,7 +96,7 @@ Jeder Wurf sichert den ganzen Spielstand auf dem Gerät. Angefangene Spiele steh
 Verrutscht die Kamera im Spiel, rechnet die App das letzte Vergleichsbild in die neue Lage um. So geht kein Pfeil verloren, der im selben Moment eingeschlagen ist. Bei unsicheren Funden bietet sie das wahrscheinlichste Feld zum Antippen an. Neu einmessen geht mitten im Spiel, der Stand bleibt.
 
 ## Protokoll online teilen
-Unter Statistik → Mehr → „Erkennung prüfen“ lässt sich das Fehlerprotokoll freiwillig teilen (Anmeldung nötig). Die App lädt es unter einem Zufallscode in die Sammlung `protokolle` hoch und hält es aktuell. Wer den Code kennt, kann es lesen, ändern kann es nur das eigene Konto. Bilder wandern nur im WLAN von selbst hoch, sofern der Browser die Verbindungsart verrät. Fällt ein Bild auf dem Handy weg, verschwindet es auch online. So bleiben höchstens 400 MB vom kostenlosen Firestore-Speicher (1 GiB, geteilt mit dem Tippspiel) belegt. „Teilen beenden“ löscht es online. Abholen: `node tools/fetch-log.js <Code> <Zieldatei.json>`, schon geholte Teile liegen daneben in `<Zieldatei.json>.cache`.
+Unter Einstellungen → KI-Training lässt sich das Fehlerprotokoll freiwillig teilen (Anmeldung nötig). Die App lädt es unter einem Zufallscode in die Sammlung `protokolle` hoch und hält es aktuell. Wer den Code kennt, kann es lesen, ändern kann es nur das eigene Konto. Bilder wandern nur im WLAN von selbst hoch, sofern der Browser die Verbindungsart verrät. Fällt ein Bild auf dem Handy weg, verschwindet es auch online. So bleiben höchstens 400 MB vom kostenlosen Firestore-Speicher (1 GiB, geteilt mit dem Tippspiel) belegt. „Teilen beenden“ löscht es online. Abholen: `node tools/fetch-log.js <Code> <Zieldatei.json>`, schon geholte Teile liegen daneben in `<Zieldatei.json>.cache`.
 
 ## Online-Speicher (Firebase)
 Mit einer Google-Anmeldung gleicht die App Spieler, Spiele und alte Summen mit dem eigenen Konto ab. Der Browser speichert immer zuerst, deshalb läuft alles auch ohne Netz. Abgeglichen wird beim Öffnen, etwa 10 Sekunden nach einer Änderung, beim Wechsel in eine andere App und nach jedem Spiel. Kamerabilder und Protokoll bleiben auf dem Gerät.
@@ -162,3 +162,11 @@ Tests: `for t in dart/test/*.test.js; do node $t; done` (Logik, gerenderte Schei
 - Sieht `core.js` gar keinen Pfeil, muss das Netz 70 % sicher sein.
 
 An 394 geprüften Würfen, die das jeweilige Netz nicht kannte: rund 342 richtig, 17 falsch, 35 nicht gezählt. `core.js` allein: 314, 49, 31. Solange das Netz lädt, es ausfällt oder abgeschaltet ist, entscheidet `core.js` allein. Nach einem neuen Training `netz.onnx` ersetzen. Im Protokoll steht bei jedem Wurf `net` (Sicherheit), `app` (Ergebnis von `core.js`) und `ms` (Rechenzeit).
+
+## Aufbau der Oberfläche
+Unten liegt eine feste Leiste (im Querformat oben rechts) mit drei Zielen, im Spiel ist sie ausgeblendet:
+- **Spielen:** nur, was man vor jedem Spiel entscheidet, dazu angefangene Spiele.
+- **Statistik:** nur Auswertungen und die Liste der Spiele.
+- **Einstellungen:** Übersicht mit sechs Unterseiten (`PAGES` in `app.js`), jede Zeile zeigt den aktuellen Stand. Neues kommt in die passende Unterseite, nicht auf die Startseite.
+
+Ansichten stehen im Browserverlauf (`go`, `apply`), deshalb geht die Zurück-Taste eine Ebene zurück.

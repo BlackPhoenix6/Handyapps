@@ -26,6 +26,10 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
 </svg>
@@ -106,18 +110,6 @@
         <div id="soutList"></div>
       </div>
       </div>
-      <label class="switch">
-        <span>Automatisch weiter<small>Sind die Pfeile gezogen, ist der nächste Spieler dran</small></span>
-        <input type="checkbox" id="autoNext" checked>
-      </label>
-      <label class="switch">
-        <span>KI-Erkennung<small>Mit deinen Bildern gelernt. Lädt beim ersten Mal etwa 10 MB.</small></span>
-        <input type="checkbox" id="kiMode" checked>
-      </label>
-      <label class="switch">
-        <span>Trainingsbilder<small>Speichert von jedem Wurf der Kamera ein Bild, etwa 0,5 MB. Spiel einfach normal.</small></span>
-        <input type="checkbox" id="trainMode">
-      </label>
       <div id="lampRow" class="hidden">
         <span id="lampLab">Licht an der Scheibe</span>
         <div class="segmented" id="lampSeg" role="group" aria-labelledby="lampLab"><button data-lamp="1" aria-pressed="false">1 Lampe</button><button data-lamp="2" aria-pressed="false">2 Lampen</button><button data-lamp="tag" aria-pressed="false">Tageslicht</button></div>
@@ -125,36 +117,13 @@
         <div class="segmented" id="artSeg" role="group" aria-labelledby="artLab"><button data-art="ich" aria-pressed="false">Meine Darts</button><button data-art="andere" aria-pressed="false">Andere Darts</button></div>
         <small>Beides wird zu jedem Bild gespeichert, die Pfeile nur, wenn du allein spielst. Stell es um, wenn du Licht oder Pfeile wechselst.</small>
       </div>
-      <label class="switch">
-        <span>Kommentare<small>Sprüche zu guten, schlechten und kuriosen Würfen</small></span>
-        <input type="checkbox" id="talk" checked>
-      </label>
-      <div id="funBox" class="sout hidden" role="group" aria-labelledby="funHead">
-        <p id="funHead"><b>Mehr Kommentare für</b></p>
-        <div id="funList" class="plist"></div>
-      </div>
-      <div class="vpick">
-        <label for="voicePick"><b>Stimme</b></label>
-        <div><select id="voicePick"></select><button id="voiceTry" class="ghost" type="button">Anhören</button></div>
-        <small>Aufnahmen erzeugt mit elevenlabs.io. Andere Namen als Birgit und Renate spricht die Stimme des Geräts.</small>
-      </div>
-      <label class="switch">
-        <span>Per Sprache korrigieren (Test)<small>Nach jedem Wurf kurz zuhören. „Falsch, Triple 20“ ändert den letzten Wurf, „Zusatz 20“ trägt einen fehlenden nach, „Rescan“ sucht die Scheibe noch einmal ab. Der Browser schickt den Ton zur Erkennung meist an seinen Anbieter, bei Chrome an Google.</small></span>
-        <input type="checkbox" id="voice">
-      </label>
-      <p id="voiceErr" class="err hidden" role="alert"></p>
-      <details>
-        <summary><svg class="i chev"><use href="#i-next"/></svg>Erkennung anpassen</summary>
-        <div data-sens></div>
-      </details>
     </div>
 
-    <div id="cloudHome" class="block hidden"></div>
 
     <p id="camError" class="err hidden"></p>
     <div class="actions">
       <button id="goCam" class="primary wide"><svg class="i"><use href="#i-camera"/></svg>Mit Kamera starten</button>
-      <button id="goManual" class="ghost wide">Ohne Kamera, Würfe eintippen</button>
+      <button id="goManual" class="ghost wide" aria-label="Ohne Kamera, Würfe eintippen">Eintippen</button>
     </div>
   </section>
 
@@ -224,6 +193,79 @@
   <div class="ovbar"><h2>Statistik</h2><button id="statsClose" class="pill"><svg class="i"><use href="#i-close"/></svg>Schließen</button></div>
   <div id="statsBody"></div>
 </div>
+<div id="cfg" class="overlay hidden">
+  <div class="ovbar"><button id="cfgBack" class="iconbtn hidden" aria-label="Zurück zu den Einstellungen"><svg class="i"><use href="#i-back"/></svg></button><h2 id="cfgTitle" tabindex="-1">Einstellungen</h2></div>
+  <div class="cfgbody">
+    <div id="cfgHome" class="cfglist"></div>
+    <div data-page="ton" class="hidden">
+      <label class="switch">
+        <span>Ansage<small>Sagt Punkte und Spieler an. Im Spiel geht das auch über den Lautsprecher oben.</small></span>
+        <input type="checkbox" id="soundSw" checked>
+      </label>
+      <label class="switch">
+        <span>Kommentare<small>Sprüche zu guten, schlechten und kuriosen Würfen</small></span>
+        <input type="checkbox" id="talk" checked>
+      </label>
+      <div id="funBox" class="sout hidden" role="group" aria-labelledby="funHead">
+        <p id="funHead"><b>Mehr Kommentare für</b></p>
+        <div id="funList" class="plist"></div>
+      </div>
+      <div class="vpick">
+        <label for="voicePick"><b>Stimme</b></label>
+        <div><select id="voicePick"></select><button id="voiceTry" class="ghost" type="button">Anhören</button></div>
+        <small>Aufnahmen erzeugt mit elevenlabs.io. Andere Namen als Birgit und Renate spricht die Stimme des Geräts.</small>
+      </div>
+      <label class="switch">
+        <span>Per Sprache korrigieren (Test)<small>Nach jedem Wurf kurz zuhören. „Falsch, Triple 20“ ändert den letzten Wurf, „Zusatz 20“ trägt einen fehlenden nach, „Rescan“ sucht die Scheibe noch einmal ab. Der Browser schickt den Ton zur Erkennung meist an seinen Anbieter, bei Chrome an Google.</small></span>
+        <input type="checkbox" id="voice">
+      </label>
+      <p id="voiceErr" class="err hidden" role="alert"></p>
+    </div>
+    <div data-page="kamera" class="hidden">
+      <label class="switch">
+        <span>KI-Erkennung<small>Mit deinen Bildern gelernt. Lädt beim ersten Mal etwa 10 MB.</small></span>
+        <input type="checkbox" id="kiMode" checked>
+      </label>
+      <label class="switch">
+        <span>Automatisch weiter<small>Sind die Pfeile gezogen, ist der nächste Spieler dran</small></span>
+        <input type="checkbox" id="autoNext" checked>
+      </label>
+      <h3 class="sec">Empfindlichkeit</h3>
+      <div data-sens></div>
+      <h3 class="sec">KI-Tempo</h3>
+      <div class="panel"><p id="kiInfo" class="hint" role="status">Misst, wie lange dein Handy für einen Wurf rechnet. Dauert wenige Sekunden. Beim ersten Mal lädt die App dafür etwa 10 MB.</p><div class="row"><button id="kiTest">Tempo testen</button></div></div>
+    </div>
+    <div data-page="training" class="hidden">
+      <label class="switch">
+        <span>Trainingsbilder<small>Speichert von jedem Wurf der Kamera ein Bild, etwa 0,5 MB. Spiel einfach normal.</small></span>
+        <input type="checkbox" id="trainMode">
+      </label>
+      <p class="hint">Ist das an, wählst du unter „Spielen“ vor dem Start das Licht und die Pfeile.</p>
+      <h3 class="sec">Pfeilspitzen prüfen</h3>
+      <div class="panel"><p id="logInfo" class="hint">Lade Protokoll…</p><div class="row"><button id="tipsOpen" disabled>Pfeilspitzen bestätigen</button></div><div data-away></div><p class="hint">Fürs KI-Training braucht jedes Bild die genaue Stelle der Spitze. <span id="tipsDone"></span></p></div>
+      <h3 class="sec">Protokoll</h3>
+      <div class="panel"><p class="hint">Hier stehen alle Würfe der Kamera, bei Korrekturen auch das Bild der Scheibe vorher und nachher. So lassen sich Fehler der Erkennung finden.</p>
+        <div class="row"><button id="logSave" class="ghost"><svg class="i"><use href="#i-down"/></svg>Speichern</button><button id="logClear" class="ghost danger"><svg class="i"><use href="#i-trash"/></svg>Löschen</button></div>
+        <details><summary><svg class="i chev"><use href="#i-next"/></svg>Was wird gespeichert?</summary><p class="hint">Zum Vergleich kommt je Runde ein Wurf dazu, der stimmte, mit „Trainingsbilder“ jeder. Bis zu 1200 Fälle bleiben erhalten, danach fallen die ältesten weg. Die Bilder bleiben auf diesem Gerät, bis du die Datei weitergibst oder das Teilen einschaltest.</p></details>
+        <div data-logshare></div></div>
+    </div>
+    <div data-page="spieler" class="hidden">
+      <p class="hint">„Ich“ steht in der Statistik immer zuerst. Neue Spieler legst du unter „Spielen“ an.</p>
+      <div id="cfgPlayers"></div>
+    </div>
+    <div data-page="daten" class="hidden">
+      <div id="cloudSec"><h3 class="sec">Online-Speicher</h3><div class="panel" data-cloud></div></div>
+      <h3 class="sec">Sicherung als Datei</h3>
+      <div class="panel"><p class="hint">Enthält alle Spieler und Spiele, zum Beispiel für ein neues Handy.</p><div class="row"><button id="exportBtn" class="ghost"><svg class="i"><use href="#i-down"/></svg>Sichern</button><button id="importBtn" class="ghost"><svg class="i"><use href="#i-up"/></svg>Einspielen</button></div><input type="file" id="importFile" accept="application/json,.json" class="hidden"></div>
+    </div>
+    <div data-page="version" class="hidden"><div data-ver></div></div>
+  </div>
+</div>
+<nav id="nav" aria-label="Hauptmenü">
+  <button data-go="play" aria-current="page"><svg class="i"><use href="#i-aim"/></svg>Spielen</button>
+  <button data-go="stats"><svg class="i"><use href="#i-chart"/></svg>Statistik</button>
+  <button data-go="cfg"><svg class="i"><use href="#i-set"/></svg>Einstellungen</button>
+</nav>
 <div id="tips" class="overlay hidden" role="dialog" aria-label="Pfeilspitzen bestätigen">
   <div class="ovbar"><h2>Pfeilspitzen</h2><button id="tipsClose" class="pill"><svg class="i"><use href="#i-close"/></svg>Fertig</button></div>
   <p id="tipsInfo" class="hint" aria-live="polite"></p>

@@ -2,6 +2,7 @@
    sonst merkt die App auf dem Handy nichts von der neuen Version. */
 (function (root) {
 var L = [
+  { v: 47, at: "2027-01-02 01:40", text: "Neuer Aufbau: unten eine feste Leiste mit Spielen, Statistik und Einstellungen. Alles, was unter „Mehr“ lag, steht jetzt geordnet in den Einstellungen. Die Zurück-Taste des Handys geht eine Ebene zurück." },
   { v: 46, at: "2027-01-02 01:27", text: "Statistiken, Mehr: „Tempo testen“ misst, wie schnell die KI auf deinem Handy rechnet." },
   { v: 45, at: "2027-01-02 01:15", text: "Neue KI-Erkennung, gelernt aus deinen geprüften Bildern. Sie gilt für Würfe, Rescan und das Stecken. Ist sie unsicher, fragt die App nach. Abschalten geht vor dem Spiel unter „KI-Erkennung“." },
   { v: 44, at: "2027-01-01 22:08", text: "Trainingsbilder: Neben dem Licht lässt sich auswählen, ob du mit deinen oder mit anderen Darts wirfst." },
