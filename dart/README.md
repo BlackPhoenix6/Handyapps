@@ -170,3 +170,5 @@ Unten liegt eine feste Leiste (im Querformat oben rechts) mit drei Zielen, im Sp
 - **Einstellungen:** Übersicht mit sechs Unterseiten (`PAGES` in `app.js`), jede Zeile zeigt den aktuellen Stand. Neues kommt in die passende Unterseite, nicht auf die Startseite.
 
 Ansichten stehen im Browserverlauf (`go`, `apply`), deshalb geht die Zurück-Taste eine Ebene zurück.
+
+**Spielverlauf:** Unter Statistik → Spiele ein Spiel antippen zeigt jede Aufnahme mit allen Pfeilen, Punkten und Rest. Eine Aufnahme lässt sich dort einem anderen Spieler zuordnen (`moveTurns` in `stats.js`), auf Wunsch mit allen späteren desselben Spielers. War der letzte Wurf eines gewonnenen Spiels dabei, geht auch der Sieg über.

@@ -23,6 +23,19 @@ st.upsertGame(g1);
 st.upsertGame(g1); // idempotent
 assert.strictEqual(st.games().length, 1);
 
+// Aufnahme umbuchen
+{
+  const q = S.createStore(mem()), x = q.addPlayer('X'), y = q.addPlayer('Y'), z = q.addPlayer('Z'), hi = [[3, 18, 0, 0], [1, 18, 0, 0], [2, 25, 0, 0]], lo = [[1, 1, 0, 0]];
+  const mk = () => q.upsertGame({ id: 'u', ts: 1, start: 301, dbl: false, so: [x.id], pl: [x.id, y.id], done: true, w: x.id, turns: [T(x.id, 301, lo), T(y.id, 301, lo), T(x.id, 300, hi), T(y.id, 300, lo), T(x.id, 1, lo)] });
+  mk(); assert(q.moveTurns('u', 2, z.id, false)); let g = q.games()[0];
+  assert.strictEqual(S.computeStats([g], x.id).highTurn, 1); assert.strictEqual(S.computeStats([g], z.id).highTurn, 122);
+  assert.deepStrictEqual(g.pl, [x.id, z.id, y.id]); assert.deepStrictEqual(g.so, [x.id, z.id]); assert.strictEqual(g.w, x.id);
+  assert(q.moveTurns('u', 2, x.id, false)); assert.deepStrictEqual(q.games()[0].pl, [x.id, y.id]);
+  mk(); q.moveTurns('u', 2, z.id, true); g = q.games()[0]; assert.strictEqual(g.w, z.id); assert.strictEqual(g.turns[0].p, x.id); assert.strictEqual(g.turns[4].p, z.id);
+  mk(); q.moveTurns('u', 0, z.id, true); assert.deepStrictEqual(q.games()[0].pl, [z.id, y.id]);
+  assert(!q.moveTurns('u', 99, x.id)); assert(!q.moveTurns('weg', 0, x.id));
+}
+
 // Spiel 2: Anna überwirft (180 darstellen), nicht beendet
 const g2 = { id: 'g2', ts: 2000, start: 501, dbl: true, pl: [a.id], done: false, w: null, turns: [
   T(a.id, 501, [[3, 20, 1, -105], [3, 20, -1, -104], [3, 20, 0, -103]]),   // 180

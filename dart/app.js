@@ -31,7 +31,7 @@
   var mem = {}, memStore = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } }, ls = memStore;
   try { window.localStorage.setItem('dart.t', '1'); window.localStorage.removeItem('dart.t'); ls = window.localStorage; } catch (e) {}
   var store = DartStats.createStore({ getItem: function (k) { return ls.getItem(k); }, setItem: function (k, v) { ls.setItem(k, v); cloudTouch(); } }), selected = store.selection(), gameLog = null;
-  var view = 'play', page = '';
+  var view = 'play', page = '', statsY = 0, moveAt = -1, markAt = -1;   // markAt: hervorgehobene, moveAt: zum Umbuchen geöffnete Aufnahme
   var statsModes = [], statsPid = null, statsTab = 'ueber', statsPeriod = 'all', cmpMetric = 'avg', heatPos = 0, heatMode = 'punkte', heatZoom = 'full', heatGame = 'all', heatSpread = true;
   store.repairWins();
   // Bittet den Browser, die Daten bei Platzmangel nicht von selbst zu löschen
@@ -857,7 +857,7 @@
     else if (pid && list.some(function (p) { return p.id === pid; })) { statsPid = pid; statsTab = 'ueber'; }
     else if (store.me()) statsPid = store.me();
     else if (!statsPid || !list.some(function (p) { return p.id === statsPid; })) statsPid = (selected[0] && list.some(function (p) { return p.id === selected[0]; })) ? selected[0] : list[0].id;
-    if (view !== 'stats') go('stats');
+    if (view !== 'stats' || page) { if (view === 'stats') window.history.back(); else go('stats'); }
     $('stats').scrollTop = 0;
     $('stats').style.setProperty('--ovh', document.querySelector('#stats .ovbar').offsetHeight + 'px');
     renderStats();
@@ -873,12 +873,12 @@
     var q = here(); p = p || '';
     if (q.v === v && q.p === p) { apply(v, p); return; }
     if (v === 'play') { apply('play', ''); if (q.d) window.history.go(-q.d); return; }
-    var deeper = q.v === 'play' || (v === 'cfg' && q.v === 'cfg' && !q.p), st = { v: v, p: p, d: deeper ? q.d + 1 : q.d };
+    var deeper = q.v === 'play' || (v === q.v && !q.p), st = { v: v, p: p, d: deeper ? q.d + 1 : q.d };
     if (deeper) window.history.pushState(st, ''); else window.history.replaceState(st, '');
     apply(v, p);
   }
   function apply(v, p) {
-    var was = view + '/' + page; view = v; page = v === 'cfg' && PAGES[p] ? p : '';
+    var was = view + '/' + page; view = v; page = v === 'stats' || (v === 'cfg' && PAGES[p]) ? p || '' : '';
     tipHide(); $('stats').classList.toggle('hidden', v !== 'stats'); $('cfg').classList.toggle('hidden', v !== 'cfg');
     [].forEach.call($('nav').children, function (b) { if (b.getAttribute('data-go') === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (v === 'cfg') {
@@ -887,13 +887,17 @@
       renderCfg();
       if (page === 'training') { showLogInfo(); renderAway(); pullTips(); }
       if (was !== view + '/' + page) { $('cfg').scrollTop = 0; $('cfgTitle').focus({ preventScroll: true }); }
+    } else if (v === 'stats') {
+      $('statsTitle').textContent = page ? 'Spielverlauf' : 'Statistik'; $('statsBack').classList.toggle('hidden', !page);
+      if (was !== view + '/' + page) { moveAt = -1; if (!page) markAt = -1; }
     } else if (v === 'play' && phase === 'setup') renderOuts(store.players());
   }
   window.addEventListener('popstate', function () {
     var q = here(); if (tv && !q.t) closeTipView(true);
-    if (q.v === 'stats' && view !== 'stats') { view = 'stats'; apply('stats', ''); openStats(null); } else apply(q.v, q.p);
+    if (q.v === 'stats') { var y = q.p ? 0 : statsY; apply('stats', q.p); if (!statsPid) openStats(null); else renderStats(); $('stats').scrollTop = y; } else apply(q.v, q.p);
   });
   $('nav').onclick = function (e) { var b = e.target.closest('[data-go]'); if (!b) return; var v = b.getAttribute('data-go'); if (v === 'stats') openStats(null); else go(v); };
+  $('statsBack').onclick = function () { window.history.back(); };
   $('cfgBack').onclick = function () { window.history.back(); };
   function renderCfg() {
     if (view !== 'cfg') return;
@@ -978,7 +982,7 @@
       h += '<div class="grid2">' +
         statCard(fmt(st.avg3), 'Ø 3-Dart', 'First 9: ' + fmt(st.first9), 'wide2') +
         statCard(st.games, 'Spiele', 'gewonnen: ' + st.wins + ' (' + fmt(st.winPct, 0) + ' %)') +
-        statCard(st.highTurn, 'Höchste Aufnahme', 'aus ' + st.darts + ' Darts') +
+        highCard(c) +
         statCard(st.c180, '180er', '140+: ' + st.c140 + ' · 100+: ' + st.c100 + ' · 60+: ' + st.c60) +
         statCard(st.highFinish || '–', 'Höchstes Finish', st.avgFinish ? 'Ø Finish: ' + fmt(st.avgFinish, 0) : '') +
         statCard(st.bestLeg || '–', 'Bestes Leg (Darts)', '') +
@@ -1358,6 +1362,35 @@
     });
     c.addEventListener('pointercancel', function () { at = null; });
   })();
+  // Höchste Aufnahme; steckt sie in einem gespeicherten Spiel, führt die Kachel dorthin
+  function highCard(c) {
+    var v = c.st.highTurn, hit = null;
+    if (v) c.games.forEach(function (g) { g.turns.forEach(function (t, i) { if (t.p === statsPid && !t.b && turnSum(t) === v) hit = { g: g, i: i }; }); });
+    if (!hit) return statCard(v, 'Höchste Aufnahme', 'aus ' + c.st.darts + ' Darts');
+    return '<button class="stat link" data-gopen="' + esc(hit.g.id) + '" data-gmark="' + hit.i + '"><div class="v">' + v + '</div><div class="l">Höchste Aufnahme</div><div class="s">am ' + dLong(hit.g.ts) + '</div>' + '<svg class="i chev"><use href="#i-next"/></svg></button>';
+  }
+  function turnSum(t) { return t.d.reduce(function (a, d) { return a + SD.pts(d[0], d[1]); }, 0); }
+  // Ein gespeichertes Spiel: Übersicht je Spieler und jede Aufnahme mit allen Pfeilen
+  function renderGame(body) {
+    var g = store.games().filter(function (x) { return x.id === page; })[0], list = store.players(), names = {};
+    if (!g) { body.innerHTML = '<p class="hint">Dieses Spiel gibt es nicht mehr.</p>'; return; }
+    list.forEach(function (p) { names[p.id] = p.name; });
+    function nm(id) { return esc(names[id] || '?'); }
+    var open = store.openGames().some(function (o) { return o.gid === g.id; }) || (gameLog && gameLog.id === g.id);
+    var h = '<p class="gmeta"><b>' + dLong(g.ts) + '</b> ' + g.start + (g.dbl ? ', Double-Out' : '') + (g.m ? ', ' + (g.m.sets > 1 ? 'Satz ' + g.m.set + ', ' : '') + 'Leg ' + g.m.leg : '') + (g.done ? '' : ', offen') + '</p>';
+    h += '<div class="gsum">' + g.pl.map(function (id) {
+      var q = SD.computeStats([g], id, true);
+      return '<div class="panel' + (g.done && g.w === id ? ' won' : '') + '"><h3>' + nm(id) + (g.done && g.w === id ? '<small>Gewonnen</small>' : '') + '</h3><dl><div><dt>Ø 3-Dart</dt><dd>' + (q.darts ? fmt(q.avg3) : '–') + '</dd></div><div><dt>Höchste</dt><dd>' + (q.highTurn || '–') + '</dd></div><div><dt>Darts</dt><dd>' + q.darts + '</dd></div><div><dt>Doppel</dt><dd>' + (q.dblAttempts ? q.dblHits + '/' + q.dblAttempts : '–') + '</dd></div></dl></div>';
+    }).join('') + '</div>' + sec('Alle Aufnahmen') + '<p class="hint">' + (open ? 'Das Spiel läuft noch. Wenn es beendet ist, kannst du Aufnahmen hier anderen Spielern zuordnen.' : 'Hat jemand anderes geworfen? Tippe auf die Aufnahme, um sie umzubuchen.') + '</p><div class="tlist">' + g.turns.map(function (t, i) {
+      var sum = turnSum(t), rest = t.b ? t.s : t.s - sum, later = g.turns.some(function (q, k) { return k > i && q.p === t.p; }), on = i === moveAt && !open;
+      var cells = [0, 1, 2].map(function (k) { var d = t.d[k]; return '<i' + (!d ? ' class="no"' : !d[0] || !d[1] ? ' class="miss"' : d[0] === 3 || d[1] === 25 ? ' class="hot"' : '') + '>' + (d ? !d[0] || !d[1] ? '0' : dartLabel({ m: d[0], n: d[1] }).replace('Bullseye', 'Bull').replace(/^Bull$/, d[0] >= 2 ? 'Bull' : '25') : '') + '</i>'; }).join('');
+      return '<div class="titem' + (i === markAt ? ' mark' : '') + '"><button class="trow" data-move="' + i + '" aria-expanded="' + on + '"' + (open ? ' disabled' : '') + '><span class="who">' + nm(t.p) + '</span><span class="ds">' + cells + '</span><span class="sum"><b>' + (t.b ? '0' : sum) + '</b><small>' + (t.b ? 'Überworfen' : 'Rest ' + rest) + '</small></span></button>' +
+        (on ? '<div class="tmove"><p>Wer hat hier geworfen?</p>' + (later ? '<label class="switch"><span>Auch alle späteren<small>Alle weiteren Aufnahmen von ' + nm(t.p) + ' in diesem Spiel</small></span><input type="checkbox" id="moveRest"></label>' : '') +
+          '<div class="plist">' + list.filter(function (p) { return p.id !== t.p; }).map(function (p) { return '<button class="pchip" data-moveto="' + esc(p.id) + '">' + esc(p.name) + '</button>'; }).join('') + '<button class="pchip" data-moveto="">' + ic('plus') + 'Neuer Spieler</button></div></div>' : '') + '</div>';
+    }).join('') + '</div>';
+    body.innerHTML = h;
+  }
+  function openGame(id, mark) { statsY = $('stats').scrollTop; go('stats', id); markAt = mark; renderStats(); var m = document.querySelector('.titem.mark'); if (m) m.scrollIntoView({ block: 'center' }); else $('stats').scrollTop = 0; $('statsTitle').focus({ preventScroll: true }); }
   function tabGames(c) {
     var names = {}; c.list.forEach(function (p) { names[p.id] = p.name; });
     var mine = c.games.filter(function (g) { return g.turns.some(function (t) { return t.p === statsPid; }); }).slice(-20).reverse();
@@ -1365,7 +1398,7 @@
     if (!mine.length) h += '<div class="panel"><p class="hint">Im gewählten Zeitraum keine Spiele.</p></div>';
     else h += '<div class="panel">' + mine.map(function (g) {
       var q = SD.computeStats([g], statsPid), who = g.pl.map(function (id) { return (g.done && g.w === id ? '✓ ' : '') + esc(names[id] || '?'); }).join(', ');
-      return '<div class="grow"><div class="gi"><b>' + dLong(g.ts) + '</b> <span class="dim">' + g.start + (g.dbl ? ' · Double-Out' : '') + (g.m ? ' · ' + (g.m.sets > 1 ? 'Satz ' + g.m.set + ', ' : '') + 'Leg ' + g.m.leg : '') + (g.done ? '' : ' · offen') + '</span><div class="dim">' + who + '</div></div>' +
+      return '<div class="grow"><button class="gi" data-gopen="' + esc(g.id) + '"><b>' + dLong(g.ts) + '</b> <span class="dim">' + g.start + (g.dbl ? ' · Double-Out' : '') + (g.m ? ' · ' + (g.m.sets > 1 ? 'Satz ' + g.m.set + ', ' : '') + 'Leg ' + g.m.leg : '') + (g.done ? '' : ' · offen') + '</span><span class="dim ln">' + who + '</span></button>' +
         '<div class="gavg"><b>' + (q.darts ? fmt(q.avg3) : '–') + '</b><span>Ø</span></div>' +
         '<button class="iconbtn ghost" data-gdel="' + esc(g.id) + '" aria-label="Spiel vom ' + dLong(g.ts) + ' löschen">' + ic('trash') + '</button></div>' +
         (g.done ? '' : '<div class="gwin"><span class="dim">Sieger nachtragen:</span>' + g.pl.filter(function (id) { return names[id]; }).map(function (id) { return '<button class="pchip" data-gwin="' + esc(g.id) + '" data-wpid="' + esc(id) + '">' + esc(names[id]) + '</button>'; }).join('') + '</div>');
@@ -1377,6 +1410,7 @@
   function renderStats() {
     var list = store.players(), body = $('statsBody');
     tipHide();
+    if (page) { renderGame(body); return; }
     if (!list.length) { body.innerHTML = '<p class="hint">Noch keine Spieler. Lege auf dem Startbildschirm Spieler an und spiele ein Spiel, dann erscheinen hier die Statistiken.</p>'; return; }
     // Spielmodus: 'x501' = Startzahl, 'mbob' = Übungsspiel. Zur Auswahl steht, was dieser Spieler gespielt hat
     function modeKey(g) { return g.mode ? 'm' + g.mode : 'x' + g.start; }
@@ -1597,6 +1631,13 @@
     if (ds.hmode) { heatMode = ds.hmode; return renderStats(); }
     if (ds.hpos != null) { heatPos = +ds.hpos; return renderStats(); }
     if (ds.gwin) { store.dropOpen(ds.gwin); store.setWinner(ds.gwin, ds.wpid); return renderStats(); }
+    if (ds.gopen) return openGame(ds.gopen, ds.gmark == null ? -1 : +ds.gmark);
+    if (ds.move != null) { moveAt = moveAt === +ds.move ? -1 : +ds.move; renderStats(); var tb = document.querySelector('[data-move="' + ds.move + '"]'); tb.focus({ preventScroll: true }); tb.parentNode.scrollIntoView({ block: 'nearest' }); return; }
+    if (ds.moveto != null) {
+      var to = ds.moveto, rest = !!($('moveRest') && $('moveRest').checked);
+      if (!to) { var nn = prompt('Name:'), np = nn && store.addPlayer(nn); if (!np) return; to = np.id; renderPlayers(); }
+      if (store.moveTurns(page, moveAt, to, rest)) { markAt = moveAt; moveAt = -1; } renderStats(); var mk = document.querySelector('.titem.mark button'); if (mk) mk.focus(); return;
+    }
     if (ds.gdel) {
       if (confirm('Dieses Spiel löschen? Es fließt dann nicht mehr in die Statistik ein.')) { store.dropOpen(ds.gdel); store.removeGame(ds.gdel); renderStats(); }
       return;
@@ -2359,6 +2400,6 @@
   startCloud();
   renderVer(); $('cloudSec').classList.toggle('hidden', !cloud.on);
   // Nach dem Neuladen dort weitermachen, wo man war
-  (function () { var q = here(); if (q.t) window.history.replaceState(q = { v: q.v, p: q.p, d: q.d }, ''); if (q.v === 'stats') openStats(null); if (q.v !== 'play') apply(q.v, q.p); })();
+  (function () { var q = here(); if (q.t) window.history.replaceState(q = { v: q.v, p: q.p, d: q.d }, ''); if (q.v !== 'play') apply(q.v, q.p); if (q.v === 'stats') { var pg = page; page = ''; openStats(null); if (pg) { page = pg; renderStats(); } } })();
   window.__dart = { cloud: cloud, setZoom: setZoom, get state() { return { phase: phase, players: players, turn: turn, calPts: calPts, H: H }; } };
 })();

@@ -88,6 +88,20 @@
       setWinner: function (id, pid) {
         return write('dart.games', api.games().map(function (g) { if (g.id === id && g.pl.indexOf(pid) >= 0) { g.done = true; g.w = pid; } return g; }));
       },
+      // Aufnahme i einem anderen Spieler zuordnen; rest=true nimmt auch alle späteren Aufnahmen desselben Spielers mit
+      moveTurns: function (id, i, pid, rest) {
+        var ok = false, gs = api.games();
+        gs.forEach(function (g) {
+          var t = g.id === id && g.turns[i], from = t && t.p; if (!t || from === pid) return;
+          g.turns.forEach(function (q, k) { if (k === i || (rest && k > i && q.p === from)) q.p = pid; });
+          var last = g.turns[g.turns.length - 1], so = g.so || [];
+          if (g.pl.indexOf(pid) < 0) { g.pl.splice(g.pl.indexOf(from) + 1, 0, pid); if (so.indexOf(from) >= 0) g.so = so.concat(pid); }
+          if (!g.turns.some(function (q) { return q.p === from; })) g.pl = g.pl.filter(function (x) { return x !== from; });
+          if (g.done && g.w === from && (last.p === pid || g.pl.indexOf(from) < 0)) g.w = pid;
+          ok = true;
+        });
+        return ok && write('dart.games', gs);
+      },
       // Offene Spiele, deren letzter Wurf ein Finish war, sind gewonnen
       repairWins: function () {
         var n = 0, gs = api.games();
